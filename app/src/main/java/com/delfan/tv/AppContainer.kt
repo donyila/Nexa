@@ -2,15 +2,8 @@ package com.delfan.tv
 
 import android.app.Application
 import android.content.Context
-import com.delfan.tv.data.LocalSettingsRepository
 import com.delfan.tv.common.ImageNetworking
-import com.delfan.tv.data.SampleDelfanRepository
 import com.delfan.tv.data.remote.BootstrapConfigProvider
-import com.delfan.tv.data.remote.DelfanApiClient
-import com.delfan.tv.data.remote.DelfanRemoteRepository
-import com.delfan.tv.data.remote.DelfanRemoteStreamResolver
-import com.delfan.tv.data.remote.RemoteAuthRepository
-import com.delfan.tv.data.remote.SecureSessionStore
 import com.delfan.tv.data.tvdb.TvdbRepository
 import com.delfan.tv.domain.repository.AuthRepository
 import com.delfan.tv.domain.repository.DataMode
@@ -18,64 +11,59 @@ import com.delfan.tv.domain.repository.DelfanRepository
 import com.delfan.tv.domain.repository.SettingsRepository
 import com.delfan.tv.domain.repository.StreamResolver
 import com.delfan.tv.player.DemoStreamResolver
+import com.delfan.tv.server.ServerManager
 import coil.Coil
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
 
 /** Manual dependency container. Keeps UI independent from concrete data sources. */
 class AppContainer(context: Context) {
     private val appContext = context.applicationContext
-    val settings: SettingsRepository = LocalSettingsRepository(appContext)
     private val http = BootstrapConfigProvider.defaultHttpClient()
-    private val prefs = appContext.getSharedPreferences("delfan_tv_prefs", Context.MODE_PRIVATE)
-    private val sessions = SecureSessionStore(appContext)
-    private val provider = BootstrapConfigProvider(
-        http = http,
-        bootstrapEndpointOverride = prefs.getString(KEY_BOOTSTRAP_OVERRIDE, null)
-            ?: BuildConfig.DELFAN_BOOTSTRAP_URL,
-    )
-    private val client = DelfanApiClient(appContext, http, provider, sessions, settings)
-    private val remoteAuth = RemoteAuthRepository(client, sessions, settings)
-    val auth: AuthRepository = remoteAuth
-    private val remoteCatalog = DelfanRemoteRepository(appContext, client, sessions, settings) { remoteAuth.state.value }
-    private val sampleCatalog = SampleDelfanRepository()
+    private val demoStreams = DemoStreamResolver(appContext)
+
+    /** Manages every configured server and the active selection. */
+    val serverManager = ServerManager(appContext, http, demoStreams)
+
+    /** Active server's settings, authentication, catalogue and streams. */
+    val settings: SettingsRepository get() = serverManager.active().settings
+    val auth: AuthRepository get() = serverManager.active().auth
+    val activeServer: com.delfan.tv.server.MediaServerAdapter get() = serverManager.active()
+
     val tvdb = TvdbRepository(
         context = appContext,
         http = http,
         detailProvider = { id ->
-            runCatching { remoteCatalog.metadataDetail(id) }.getOrNull()
+            runCatching {
+                serverManager.active().catalogFor(DataMode.REMOTE).item(id)
+            }.getOrNull()
         },
     )
     /** Last focused Home element, restored after returning from details. */
     var homeFocusKey: String? = null
-    private val remoteStreams = DelfanRemoteStreamResolver { remoteCatalog.playbackDetail(it) }
-    private val demoStreams = DemoStreamResolver(appContext)
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-
-    init {
-        scope.launch { remoteAuth.restore() }
-    }
 
     fun catalogFor(mode: DataMode): DelfanRepository =
-        if (mode == DataMode.SAMPLE) sampleCatalog else remoteCatalog
+        serverManager.active().catalogFor(mode)
 
     fun streamsFor(mode: DataMode): StreamResolver =
-        if (mode == DataMode.SAMPLE) demoStreams else remoteStreams
+        serverManager.active().streamsFor(mode)
 
     fun isTvdbEnabled(): Boolean = tvdb.enabled
 
-    fun endpointSummary(): String = provider.primaryEndpointBase()
+    fun endpointSummary(): String = serverManager.active().endpointSummary()
 
     fun setBootstrapOverride(url: String?) {
-        prefs.edit().apply {
-            if (url.isNullOrBlank()) remove(KEY_BOOTSTRAP_OVERRIDE) else putString(KEY_BOOTSTRAP_OVERRIDE, url.trim())
-        }.apply()
+        serverManager.updateConfig(com.delfan.tv.server.ServerType.DELFAN, url)
     }
 
-    private companion object {
-        const val KEY_BOOTSTRAP_OVERRIDE = "bootstrap_url_override"
+    fun switchServer(type: com.delfan.tv.server.ServerType) {
+        serverManager.setActive(type)
+    }
+
+    fun logoutServer(type: com.delfan.tv.server.ServerType) {
+        serverManager.logout(type)
+    }
+
+    fun updateServerConfig(type: com.delfan.tv.server.ServerType, url: String?) {
+        serverManager.updateConfig(type, url)
     }
 }
 

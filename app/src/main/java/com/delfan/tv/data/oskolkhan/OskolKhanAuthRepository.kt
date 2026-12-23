@@ -1,0 +1,167 @@
+package com.delfan.tv.data.oskolkhan
+
+import com.delfan.tv.data.remote.SecureSessionStore
+import com.delfan.tv.data.remote.StoredSession
+import com.delfan.tv.domain.repository.AuthRepository
+import com.delfan.tv.domain.repository.AuthResult
+import com.delfan.tv.domain.repository.AuthState
+import com.delfan.tv.domain.repository.DataMode
+import com.delfan.tv.domain.repository.SettingsRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * Independent authentication/session for OskolKhan.
+ *
+ * Verified endpoints and fields from the APK:
+ * - POST /Ca8d5/init/eauth (UserName, Password, DeviceId, DeviceName, Model, AndroidVersion, FCM)
+ * - POST /Ca8d5/init/Auth (id, carry, DeviceId)
+ * - POST /Ca8d5/init/logout (DeviceId)
+ * Responses are protobuf OAuth messages (status, id, carry, Name, Family, Vip, VipLevel...).
+ */
+class OskolKhanAuthRepository(
+    private val client: OskolKhanApiClient,
+    private val store: SecureSessionStore,
+    private val settings: SettingsRepository,
+) : AuthRepository {
+
+    private val _state = MutableStateFlow<AuthState>(AuthState.Loading)
+    override val state: StateFlow<AuthState> = _state.asStateFlow()
+
+    private fun baseUrl(): String = client.baseUrl()
+
+    private fun credentialsMayBeSent(): Boolean =
+        baseUrl().startsWith("https://", ignoreCase = true) || settings.insecureLoginAllowed.value
+
+    private fun insecureBlockedMessage(): String =
+        "سرور اسکول‌خان با HTTP تنظیم شده است و ارسال رمز روی HTTP ناامن است. " +
+            "برای فعال‌کردن ورود، ابتدا در تنظیمات گزینه «اجازه ورود روی HTTP» را روشن کنید."
+
+    private fun persist(oAuth: OkOAuth, fallbackUserName: String) {
+        val display = listOf(oAuth.name, oAuth.family).filter { it.isNotBlank() }.joinToString(" ")
+        store.save(
+            StoredSession(
+                userName = oAuth.name.ifBlank { fallbackUserName },
+                token = oAuth.carry,
+                displayName = oAuth.name.ifBlank { null },
+                subscriptionStatus = when {
+                    oAuth.vip -> if (oAuth.vipLevel > 0) "VIP $oAuth.vipLevel" else "VIP"
+                    oAuth.plan > 0 -> "Plan ${oAuth.plan}"
+                    else -> null
+                },
+                subscriptionActive = oAuth.vip,
+                serverUserId = oAuth.id.toString(),
+                vipLevel = oAuth.vipLevel,
+            )
+        )
+    }
+
+    private fun authenticated(oAuth: OkOAuth, fallbackUserName: String): AuthState.Authenticated =
+        AuthState.Authenticated(
+            userName = oAuth.name.ifBlank { fallbackUserName },
+            displayName = listOf(oAuth.name, oAuth.family).filter { it.isNotBlank() }.joinToString(" ").ifBlank { null },
+            subscriptionStatus = when {
+                oAuth.vip -> if (oAuth.vipLevel > 0) "VIP $oAuth.vipLevel" else "VIP"
+                oAuth.plan > 0 -> "Plan ${oAuth.plan}"
+                else -> null
+            },
+            subscriptionActive = oAuth.vip,
+        )
+
+    suspend fun restore() = withContext(Dispatchers.IO) {
+        if (settings.dataMode.value == DataMode.SAMPLE) {
+            _state.value = AuthState.Unavailable("در حالت نمونه، ورود به سرور غیرفعال است.")
+            return@withContext
+        }
+        val stored = store.load()
+        _state.value = if (stored != null) {
+            AuthState.Authenticated(
+                userName = stored.userName,
+                displayName = stored.displayName,
+                subscriptionStatus = stored.subscriptionStatus,
+                subscriptionActive = stored.subscriptionActive,
+            )
+        } else {
+            AuthState.Guest
+        }
+    }
+
+    override suspend fun login(userName: String, password: String): AuthResult {
+        if (settings.dataMode.value == DataMode.SAMPLE) {
+            return AuthResult.Unavailable("در حالت نمونه، ورود به سرور غیرفعال است.")
+        }
+        if (userName.isBlank() || password.isBlank()) {
+            return AuthResult.InvalidCredentials("نام کاربری و رمز عبور را وارد کنید.")
+        }
+        if (!credentialsMayBeSent()) return AuthResult.Error(insecureBlockedMessage())
+        return try {
+            val oAuth = client.eauth(userName.trim(), password)
+            if (oAuth.status) {
+                if (oAuth.carry.isBlank()) {
+                    _state.value = AuthState.Error("پاسخ ورود سرور اسکول‌خان کامل نیست.")
+                    return AuthResult.Error("پاسخ ورود سرور اسکول‌خان کامل نیست.")
+                }
+                persist(oAuth, userName.trim())
+                _state.value = authenticated(oAuth, userName.trim())
+                AuthResult.Success("ورود موفق بود.")
+            } else {
+                val msg = "نام کاربری یا رمز ورود اشتباه است."
+                _state.value = AuthState.Error(msg)
+                AuthResult.InvalidCredentials(msg)
+            }
+        } catch (e: OskolKhanApiException) {
+            val msg = e.message ?: "ورود ناموفق بود."
+            _state.value = AuthState.Error(msg)
+            AuthResult.Error(msg)
+        } catch (e: Exception) {
+            val msg = "ورود ناموفق بود."
+            _state.value = AuthState.Error(msg)
+            AuthResult.Error(msg)
+        }
+    }
+
+    override suspend fun register(userName: String, password: String): AuthResult =
+        AuthResult.Unavailable("ثبت‌نام مستقیم در سرور اسکول‌خان از این برنامه تأیید نشده است.")
+
+    override suspend fun refresh(): AuthResult = withContext(Dispatchers.IO) {
+        if (settings.dataMode.value == DataMode.SAMPLE) {
+            return@withContext AuthResult.Unavailable("در حالت نمونه، حساب سرور فعال نیست.")
+        }
+        val stored = store.load() ?: return@withContext AuthResult.InvalidCredentials("وارد حساب کاربری نشده‌اید.")
+        val userId = stored.serverUserId.toIntOrNull()
+            ?: return@withContext AuthResult.Error("شناسه حساب ذخیره‌شده معتبر نیست. دوباره وارد شوید.")
+        if (!credentialsMayBeSent()) return@withContext AuthResult.Error(insecureBlockedMessage())
+        try {
+            val oAuth = client.authById(userId, stored.token)
+            if (!oAuth.status) {
+                store.clear()
+                _state.value = AuthState.Guest
+                AuthResult.InvalidCredentials("نشست شما منقضی شده است. دوباره وارد شوید.")
+            } else {
+                persist(oAuth, stored.userName)
+                _state.value = authenticated(oAuth, stored.userName)
+                AuthResult.Success("وضعیت حساب به‌روز شد.")
+            }
+        } catch (e: OskolKhanApiException) {
+            AuthResult.Error(e.message ?: "به‌روزرسانی حساب ناموفق بود.")
+        } catch (e: Exception) {
+            AuthResult.Error("به‌روزرسانی حساب ناموفق بود.")
+        }
+    }
+
+    override fun logout() {
+        val hadSession = store.load() != null
+        store.clear()
+        _state.value = AuthState.Guest
+        if (hadSession) {
+            // Best-effort server logout. Never touches the Delfan session store.
+            kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch {
+                runCatching { client.logout() }
+            }
+        }
+    }
+}

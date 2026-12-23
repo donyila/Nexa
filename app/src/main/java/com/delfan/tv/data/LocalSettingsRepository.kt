@@ -19,10 +19,13 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** SharedPreferences-backed settings. Everything here works without a server. */
-class LocalSettingsRepository(context: Context) : SettingsRepository {
+class LocalSettingsRepository(
+    context: Context,
+    prefsName: String = "delfan_tv_prefs",
+) : SettingsRepository {
 
     private val prefs: SharedPreferences =
-        context.getSharedPreferences("delfan_tv_prefs", Context.MODE_PRIVATE)
+        context.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
 
     private val _subtitleScale = MutableStateFlow(prefs.getFloat(KEY_SUBTITLE, 1.0f))
     override val subtitleScale: StateFlow<Float> = _subtitleScale.asStateFlow()

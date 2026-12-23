@@ -11,6 +11,10 @@ data class StoredSession(
     val displayName: String? = null,
     val subscriptionStatus: String? = null,
     val subscriptionActive: Boolean = false,
+    /** OskolKhan numeric account id. Empty for Delfan sessions. */
+    val serverUserId: String = "",
+    /** OskolKhan VIP level. Zero for Delfan sessions. */
+    val vipLevel: Int = 0,
 )
 
 /**
@@ -18,7 +22,10 @@ data class StoredSession(
  * Passwords are never stored. If encrypted storage cannot be opened, sessions
  * stay in memory instead of falling back to plaintext SharedPreferences.
  */
-class SecureSessionStore(context: Context) {
+class SecureSessionStore(
+    context: Context,
+    private val fileName: String = "delfan_secure_session",
+) {
 
     private val prefs: SharedPreferences? = runCatching {
         val masterKey = MasterKey.Builder(context)
@@ -26,7 +33,7 @@ class SecureSessionStore(context: Context) {
             .build()
         EncryptedSharedPreferences.create(
             context,
-            FILE_NAME,
+            fileName,
             masterKey,
             EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
             EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
@@ -47,6 +54,8 @@ class SecureSessionStore(context: Context) {
             displayName = p.getString(KEY_NAME, null),
             subscriptionStatus = p.getString(KEY_SUBSCRIPTION, null),
             subscriptionActive = p.getBoolean(KEY_SUBSCRIPTION_ACTIVE, false),
+            serverUserId = p.getString(KEY_SERVER_USER_ID, null).orEmpty(),
+            vipLevel = p.getInt(KEY_VIP_LEVEL, 0),
         )
     }
 
@@ -59,6 +68,8 @@ class SecureSessionStore(context: Context) {
             .putString(KEY_NAME, session.displayName)
             .putString(KEY_SUBSCRIPTION, session.subscriptionStatus)
             .putBoolean(KEY_SUBSCRIPTION_ACTIVE, session.subscriptionActive)
+            .putString(KEY_SERVER_USER_ID, session.serverUserId)
+            .putInt(KEY_VIP_LEVEL, session.vipLevel)
             .apply()
     }
 
@@ -68,11 +79,12 @@ class SecureSessionStore(context: Context) {
     }
 
     private companion object {
-        const val FILE_NAME = "delfan_secure_session"
         const val KEY_USER = "user_name"
         const val KEY_TOKEN = "token"
         const val KEY_NAME = "display_name"
         const val KEY_SUBSCRIPTION = "subscription_status"
         const val KEY_SUBSCRIPTION_ACTIVE = "subscription_active"
+        const val KEY_SERVER_USER_ID = "server_user_id"
+        const val KEY_VIP_LEVEL = "vip_level"
     }
 }

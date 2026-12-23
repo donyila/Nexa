@@ -35,10 +35,17 @@ data class BootstrapConfig(
 
 class BootstrapConfigProvider(
     private val http: OkHttpClient,
-    private val bootstrapEndpointOverride: String? = null,
+    bootstrapEndpointOverride: String? = null,
     private val fallbackUrl: String = DelfanProtocol.FALLBACK_CONFIG_URL,
 ) {
-    private val endpoint: String = DelfanProtocol.defaultBootstrapUrl(bootstrapEndpointOverride)
+    private var endpoint: String = DelfanProtocol.defaultBootstrapUrl(bootstrapEndpointOverride)
+
+    /** Updates the bootstrap URL at runtime when the user edits the server profile. */
+    fun setEndpointOverride(url: String?) {
+        endpoint = DelfanProtocol.defaultBootstrapUrl(url)
+    }
+
+    fun currentEndpoint(): String = endpoint
 
     fun primaryEndpointIsHttps(): Boolean = endpoint.startsWith("https://", ignoreCase = true)
 
