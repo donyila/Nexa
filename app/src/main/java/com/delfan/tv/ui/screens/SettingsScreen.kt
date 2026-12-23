@@ -291,7 +291,7 @@ fun SettingsScreen(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Image(
-                    painter = painterResource(R.drawable.ic_delfan_logo),
+                    painter = painterResource(R.drawable.ic_nexa_logo),
                     contentDescription = null,
                     modifier = Modifier.size(42.dp),
                 )

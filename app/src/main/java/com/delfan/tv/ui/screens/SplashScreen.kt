@@ -25,7 +25,7 @@ fun DelfanSplashScreen(modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.Center,
     ) {
         Image(
-            painter = painterResource(R.drawable.ic_delfan_logo),
+            painter = painterResource(R.drawable.ic_nexa_logo),
             contentDescription = null,
             modifier = Modifier.size(96.dp),
         )

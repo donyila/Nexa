@@ -535,9 +535,8 @@ internal fun DelfanRail(
                 contentAlignment = Alignment.Center,
             ) {
                 Image(
-                    painter = painterResource(R.drawable.ic_delfan_logo),
+                    painter = painterResource(R.drawable.ic_nexa_logo),
                     contentDescription = tr("نکسا"),
-                    colorFilter = ColorFilter.tint(Color.White),
                     modifier = Modifier.size(26.dp),
                 )
             }
