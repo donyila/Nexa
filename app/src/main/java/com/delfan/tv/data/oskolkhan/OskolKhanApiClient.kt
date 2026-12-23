@@ -2,6 +2,7 @@ package com.delfan.tv.data.oskolkhan
 
 import android.content.Context
 import android.provider.Settings
+import android.util.Log
 import com.delfan.tv.data.remote.SecureSessionStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -45,6 +46,23 @@ class OskolKhanApiClient(
     private val baseUrlProvider: () -> String,
     private val sessionStore: SecureSessionStore,
 ) {
+    companion object {
+        const val TAG = "NexaOskolKhan"
+    }
+
+    @Volatile
+    var lastRequestUrl: String = ""
+        private set
+    @Volatile
+    var lastResponseStatus: Int = 0
+        private set
+    @Volatile
+    var lastResponseContentType: String? = null
+        private set
+    @Volatile
+    var lastResponseContentLength: Long? = null
+        private set
+
     val deviceInfo: OskolKhanDeviceInfo = run {
         val id = runCatching {
             Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID)
@@ -75,6 +93,9 @@ class OskolKhanApiClient(
 
     private fun request(path: String, form: List<Pair<String, String>>?): ByteArray {
         val url = OskolKhanProtocol.apiUrl(baseUrl(), path)
+        val redactedUrl = redactedUrl(url)
+        lastRequestUrl = redactedUrl
+        Log.d(TAG, "request start stage=transport method=${if (form == null) "GET" else "POST"} url=$redactedUrl")
         val builder = Request.Builder()
             .url(url)
             .header("Accept", "application/x-protobuf, application/octet-stream")
@@ -90,14 +111,27 @@ class OskolKhanApiClient(
         val response = try {
             http.newCall(builder.build()).execute()
         } catch (e: IOException) {
+            Log.w(TAG, "request failed stage=transport url=$redactedUrl exception=${e.javaClass.simpleName}: ${safeMessage(e)}", e)
             throw OskolKhanApiException.Network(cause = e)
         } catch (e: IllegalArgumentException) {
+            Log.w(TAG, "request failed stage=transport url=$redactedUrl exception=${e.javaClass.simpleName}: ${safeMessage(e)}", e)
             throw OskolKhanApiException.Network("نشانی سرور اسکول‌خان معتبر نیست.", cause = e)
         }
         response.use { res ->
             val bytes = res.body?.bytes() ?: ByteArray(0)
             lastResponseCookies = res.headers("Set-Cookie")
-            if (!res.isSuccessful) throw OskolKhanApiException.Http(res.code)
+            lastResponseStatus = res.code
+            lastResponseContentType = res.header("Content-Type")
+            lastResponseContentLength = res.header("Content-Length")?.toLongOrNull() ?: bytes.size.toLong()
+            Log.d(
+                TAG,
+                "response stage=transport url=$redactedUrl status=${res.code} contentType=${lastResponseContentType ?: "-"} " +
+                    "contentLength=${lastResponseContentLength ?: bytes.size} bodyBytes=${bytes.size}",
+            )
+            if (!res.isSuccessful) {
+                Log.w(TAG, "request failed stage=transport url=$redactedUrl status=${res.code} bodyBytes=${bytes.size}")
+                throw OskolKhanApiException.Http(res.code)
+            }
             return bytes
         }
     }
@@ -110,11 +144,46 @@ class OskolKhanApiClient(
             val parsed = try {
                 OkPreload.decode(bytes)
             } catch (e: Exception) {
+                logParseFailure("protobuf", bytes, e)
                 throw OskolKhanApiException.Parse()
             }
             preloadCache = parsed
             parsed
         }
+    }
+
+    private fun redactedUrl(url: String): String {
+        // Keep only scheme, host and path. Query values and credentials are never
+        // logged.
+        val noQuery = url.substringBefore('?').substringBefore('#')
+        val schemeEnd = noQuery.indexOf("://")
+        if (schemeEnd < 0) return noQuery
+        val rest = noQuery.substring(schemeEnd + 3)
+        val slash = rest.indexOf('/')
+        val authority = if (slash >= 0) rest.substring(0, slash) else rest
+        val path = if (slash >= 0) rest.substring(slash) else ""
+        val host = authority.substringAfter('@')
+        return noQuery.substring(0, schemeEnd + 3) + host + path
+    }
+
+    private fun logParseFailure(stage: String, bytes: ByteArray, error: Throwable) {
+        Log.w(
+            TAG,
+            "parse failed stage=$stage url=$lastRequestUrl bodyBytes=${bytes.size} " +
+                "contentType=${lastResponseContentType ?: "-"} exception=${error.javaClass.simpleName}: ${safeMessage(error)}",
+            error,
+        )
+    }
+
+    private fun safeMessage(error: Throwable): String {
+        val raw = error.message.orEmpty()
+        return raw
+            .replace(Regex("https?://\\S+"), "<url>")
+            .replace(Regex("[A-Za-z0-9_-]{24,}"), "<redacted>")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+            .take(160)
+            .ifBlank { error.javaClass.simpleName }
     }
 
     private fun deviceFields(token: String? = null): List<Pair<String, String>> = buildList {
@@ -167,11 +236,15 @@ class OskolKhanApiClient(
     private fun parseOAuth(bytes: ByteArray): OkOAuth = try {
         OkOAuth.decode(bytes)
     } catch (e: Exception) {
+        logParseFailure("protobuf", bytes, e)
         throw OskolKhanApiException.Parse()
     }
 
     private fun parseOrThrow(bytes: ByteArray): ByteArray {
-        if (bytes.isEmpty()) throw OskolKhanApiException.Parse()
+        if (bytes.isEmpty()) {
+            logParseFailure("empty-response", ByteArray(0), IllegalStateException("empty response body"))
+            throw OskolKhanApiException.Parse()
+        }
         return bytes
     }
 
@@ -186,6 +259,7 @@ class OskolKhanApiClient(
         try {
             OkHome.decode(bytes)
         } catch (e: Exception) {
+            logParseFailure("protobuf", bytes, e)
             throw OskolKhanApiException.Parse()
         }
     }
@@ -195,6 +269,7 @@ class OskolKhanApiClient(
         try {
             OkTitle.decode(bytes)
         } catch (e: Exception) {
+            logParseFailure("protobuf", bytes, e)
             throw OskolKhanApiException.Parse()
         }
     }
@@ -204,6 +279,7 @@ class OskolKhanApiClient(
         try {
             OkDetail.decode(bytes)
         } catch (e: Exception) {
+            logParseFailure("protobuf", bytes, e)
             throw OskolKhanApiException.Parse()
         }
     }
@@ -214,6 +290,7 @@ class OskolKhanApiClient(
         try {
             OkGetMore.decode(bytes)
         } catch (e: Exception) {
+            logParseFailure("protobuf", bytes, e)
             throw OskolKhanApiException.Parse()
         }
     }
@@ -235,6 +312,7 @@ class OskolKhanApiClient(
             try {
                 OkSearch.decode(bytes)
             } catch (e: Exception) {
+                logParseFailure("protobuf", bytes, e)
                 throw OskolKhanApiException.Parse()
             }
         }
@@ -245,6 +323,7 @@ class OskolKhanApiClient(
         try {
             OkFiles.decode(bytes)
         } catch (e: Exception) {
+            logParseFailure("protobuf", bytes, e)
             throw OskolKhanApiException.Parse()
         }
     }
@@ -255,6 +334,7 @@ class OskolKhanApiClient(
         try {
             OkTracks.decode(bytes)
         } catch (e: Exception) {
+            logParseFailure("protobuf", bytes, e)
             throw OskolKhanApiException.Parse()
         }
     }
