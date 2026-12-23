@@ -29,7 +29,12 @@ fun DelfanSplashScreen(modifier: Modifier = Modifier) {
             contentDescription = null,
             modifier = Modifier.size(96.dp),
         )
-        androidx.compose.foundation.layout.Spacer(Modifier.size(24.dp))
+        androidx.compose.foundation.layout.Spacer(Modifier.size(16.dp))
+        androidx.compose.material3.Text(
+            text = "Nexa",
+            style = androidx.compose.material3.MaterialTheme.typography.headlineMedium,
+        )
+        androidx.compose.foundation.layout.Spacer(Modifier.size(16.dp))
         CircularProgressIndicator(
             modifier = Modifier.size(40.dp),
             color = DelfanPalette.Accent,

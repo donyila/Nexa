@@ -681,7 +681,7 @@ private fun DetailsHero(
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    text = tr("دلفان"),
+                    text = tr("نکسا"),
                     style = MaterialTheme.typography.labelLarge,
                     color = DelfanPalette.TextSecondary,
                 )

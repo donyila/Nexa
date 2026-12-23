@@ -52,7 +52,7 @@ fun SupportScreen(container: AppContainer) {
                 .testTag("support-screen"),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            ScreenHeading(title = tr("پشتیبانی و اطلاعیه‌ها"), subtitle = tr("راه‌های ارتباطی و اخبار دلفان"))
+            ScreenHeading(title = tr("پشتیبانی و اطلاعیه‌ها"), subtitle = tr("راه‌های ارتباطی و اطلاعیه‌ها"))
 
             Column(
                 modifier = Modifier
@@ -71,7 +71,7 @@ fun SupportScreen(container: AppContainer) {
                 )
                 Text(
                     text = if (mode == DataMode.REMOTE) {
-                        tr("اطلاعیه‌ها از سرور دلفان دریافت شدند. ارسال تیکت و درخواست فیلم در این نسخه پیاده‌سازی نشده است.")
+                        tr("اطلاعیه‌ها از سرور فعال دریافت شدند. ارسال تیکت و درخواست فیلم در این نسخه پیاده‌سازی نشده است.")
                     } else {
                         tr("در حالت نمونه سرور متصل نیست؛ فرم تیکت فعال نیست و پیام‌ها ارسال نمی‌شوند.")
                     },

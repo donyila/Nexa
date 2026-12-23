@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.History
@@ -41,6 +42,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -85,6 +87,7 @@ import com.delfan.tv.common.tr
 import com.delfan.tv.domain.repository.DataMode
 import com.delfan.tv.domain.repository.UiLanguage
 import com.delfan.tv.navigation.Routes
+import com.delfan.tv.server.ServerType
 import com.delfan.tv.ui.components.LocalShowEnglishTitles
 import com.delfan.tv.ui.components.LocalTvdbRepository
 import com.delfan.tv.ui.components.TvFocusable
@@ -102,6 +105,7 @@ import com.delfan.tv.ui.screens.HomeScreen
 import com.delfan.tv.ui.screens.LoginScreen
 import com.delfan.tv.ui.screens.PlayerScreen
 import com.delfan.tv.ui.screens.SearchScreen
+import com.delfan.tv.ui.screens.ServersScreen
 import com.delfan.tv.ui.screens.SettingsScreen
 import com.delfan.tv.ui.screens.SupportScreen
 import com.delfan.tv.ui.theme.DelfanPalette
@@ -122,6 +126,7 @@ internal val railEntries = listOf(
     RailEntry(Routes.FAVORITES, "علاقه‌مندی‌ها", Icons.Filled.Favorite),
     RailEntry(Routes.GENRES, "ژانرها", Icons.Filled.Category),
     RailEntry(Routes.ACCOUNT, "حساب کاربری", Icons.Filled.Person),
+    RailEntry(Routes.SERVERS, "سرورها", Icons.Filled.Dns),
 )
 
 internal fun shouldShowRail(route: String?): Boolean = route == null || route in Routes.topLevel
@@ -148,6 +153,8 @@ fun DelfanApp() {
 private fun DelfanAppContent(container: AppContainer) {
     val context = LocalContext.current
     val mode by container.settings.dataMode.collectAsStateWithLifecycle()
+    val activeType by container.serverManager.activeType.collectAsStateWithLifecycle()
+    val activeServerLabel = if (activeType == ServerType.DELFAN) "دلفان" else "اسکول‌خان"
     val showEnglishTitles by container.settings.showEnglishTitles.collectAsStateWithLifecycle()
     val uiLanguage by container.settings.uiLanguage.collectAsStateWithLifecycle()
     val contentDirection = contentLayoutDirection(uiLanguage)
@@ -215,6 +222,7 @@ private fun DelfanAppContent(container: AppContainer) {
             DelfanRail(
                 currentRoute = currentRoute,
                 mode = mode,
+                activeServerLabel = activeServerLabel,
                 onNavigate = { route ->
                     fallbackFocusActive = false
                     focusCoordinator.onSidebarNavigate(route)
@@ -228,6 +236,7 @@ private fun DelfanAppContent(container: AppContainer) {
             LocalShowEnglishTitles provides showEnglishTitles,
             LocalSidebarFocusCoordinator provides focusCoordinator,
         ) {
+            key(activeType) {
             val fallbackEnabled = fallbackFocusActive
             Box(
                 modifier = Modifier
@@ -433,7 +442,16 @@ private fun DelfanAppContent(container: AppContainer) {
                     }
                     composable(Routes.SETTINGS) {
                         ScreenRouteScope(Routes.SETTINGS) {
-                            SettingsScreen(settings = container.settings, container = container)
+                            SettingsScreen(
+                                settings = container.settings,
+                                container = container,
+                                onOpenServers = { navController.navigateTopLevel(Routes.SERVERS) },
+                            )
+                        }
+                    }
+                    composable(Routes.SERVERS) {
+                        ScreenRouteScope(Routes.SERVERS) {
+                            ServersScreen(container = container)
                         }
                     }
                     composable(Routes.SUPPORT) {
@@ -442,6 +460,7 @@ private fun DelfanAppContent(container: AppContainer) {
                         }
                     }
                 }
+            }
             }
         }
     }
@@ -489,6 +508,7 @@ internal fun DelfanRail(
     currentRoute: String?,
     mode: DataMode,
     onNavigate: (String) -> Unit,
+    activeServerLabel: String? = null,
 ) {
     Box(
         modifier = Modifier
@@ -516,7 +536,7 @@ internal fun DelfanRail(
             ) {
                 Image(
                     painter = painterResource(R.drawable.ic_delfan_logo),
-                    contentDescription = tr("دلفان"),
+                    contentDescription = tr("نکسا"),
                     colorFilter = ColorFilter.tint(Color.White),
                     modifier = Modifier.size(26.dp),
                 )
@@ -539,7 +559,11 @@ internal fun DelfanRail(
                 }
             }
             Text(
-                text = if (mode == DataMode.REMOTE) tr("دلفان") else tr("نمونه"),
+                text = when {
+                    mode == DataMode.SAMPLE -> tr("نمونه")
+                    activeServerLabel != null -> tr(activeServerLabel)
+                    else -> tr("دلفان")
+                },
                 style = MaterialTheme.typography.labelMedium,
                 color = if (mode == DataMode.REMOTE) DelfanPalette.TextMuted else DelfanPalette.Warning,
                 maxLines = 1,

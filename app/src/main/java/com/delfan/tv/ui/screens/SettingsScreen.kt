@@ -42,6 +42,7 @@ import com.delfan.tv.domain.repository.DataMode
 import com.delfan.tv.domain.repository.FontSize
 import com.delfan.tv.domain.repository.SettingsRepository
 import com.delfan.tv.domain.repository.UiLanguage
+import com.delfan.tv.server.ServerType
 import com.delfan.tv.ui.components.ScreenHeading
 import com.delfan.tv.ui.components.TvButton
 import com.delfan.tv.ui.components.TvButtonStyle
@@ -50,7 +51,11 @@ import com.delfan.tv.ui.SidebarNavigationFocusTarget
 import com.delfan.tv.ui.theme.DelfanPalette
 
 @Composable
-fun SettingsScreen(settings: SettingsRepository, container: AppContainer) {
+fun SettingsScreen(
+    settings: SettingsRepository,
+    container: AppContainer,
+    onOpenServers: (() -> Unit)? = null,
+) {
     val subtitleScale by settings.subtitleScale.collectAsStateWithLifecycle()
     val autoPlayNext by settings.autoPlayNext.collectAsStateWithLifecycle()
     val mode by settings.dataMode.collectAsStateWithLifecycle()
@@ -58,6 +63,8 @@ fun SettingsScreen(settings: SettingsRepository, container: AppContainer) {
     val showEnglishTitles by settings.showEnglishTitles.collectAsStateWithLifecycle()
     val uiLanguage by settings.uiLanguage.collectAsStateWithLifecycle()
     val fontSize by settings.fontSize.collectAsStateWithLifecycle()
+    val activeType by container.serverManager.activeType.collectAsStateWithLifecycle()
+    val activeServerLabel = if (activeType == ServerType.DELFAN) "دلفان" else "اسکول‌خان"
     val context = LocalContext.current
     var message by remember { mutableStateOf<String?>(null) }
     val firstSettingFocus = remember { FocusRequester() }
@@ -75,15 +82,35 @@ fun SettingsScreen(settings: SettingsRepository, container: AppContainer) {
     ) {
         ScreenHeading(title = tr("تنظیمات"), subtitle = tr("ترجیح‌های پخش، داده و حساب"))
 
+        SettingsCard(title = tr("سرور فعال")) {
+            Text(
+                text = trf("سرور فعال: {0}", tr(activeServerLabel)),
+                style = MaterialTheme.typography.titleMedium,
+                color = DelfanPalette.TextPrimary,
+            )
+            Text(
+                text = trf("نشانی سرور: {0}", container.endpointSummary()),
+                style = MaterialTheme.typography.bodyMedium,
+                color = DelfanPalette.TextSecondary,
+            )
+            if (onOpenServers != null) {
+                TvButton(
+                    text = tr("مدیریت سرورها"),
+                    onClick = onOpenServers,
+                    style = TvButtonStyle.Primary,
+                )
+            }
+        }
+
         SettingsCard(title = tr("حالت داده")) {
             Text(
-                text = tr("«سرور دلفان» داده‌ها را از API اصلی دریافت می‌کند. «نمونه آفلاین» از داده‌های نمایشی داخل برنامه استفاده می‌کند و هیچ درخواست شبکه‌ای نمی‌فرستد."),
+                text = tr("«سرور فعال» داده‌ها را از API سرور انتخابی دریافت می‌کند. «نمونه آفلاین» از داده‌های نمایشی داخل برنامه استفاده می‌کند و هیچ درخواست شبکه‌ای نمی‌فرستد."),
                 style = MaterialTheme.typography.bodyMedium,
                 color = DelfanPalette.TextSecondary,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TvChip(
-                    text = tr("سرور دلفان"),
+                    text = tr("سرور فعال"),
                     selected = mode == DataMode.REMOTE,
                     onClick = { settings.setDataMode(DataMode.REMOTE) },
                     focusRequester = firstSettingFocus,
@@ -99,7 +126,7 @@ fun SettingsScreen(settings: SettingsRepository, container: AppContainer) {
         SettingsCard(title = tr("امنیت ورود (HTTP)")) {
             Text(
                 text = trf("نشانی سرور: {0}", container.endpointSummary()) + "\n" +
-                    tr("سرور اصلی دلفان فقط HTTP است. رمز عبور و توکن روی HTTP رمزنگاری نمی‌شوند و ممکن است در شبکه خوانده شوند. ") +
+                    tr("بعضی سرورها فقط HTTP هستند. رمز عبور و توکن روی HTTP رمزنگاری نمی‌شوند و ممکن است در شبکه خوانده شوند. ") +
                     tr("به‌صورت پیش‌فرض ارسال رمز و توکن روی HTTP مسدود است."),
                 style = MaterialTheme.typography.bodyMedium,
                 color = DelfanPalette.Warning,
@@ -269,9 +296,9 @@ fun SettingsScreen(settings: SettingsRepository, container: AppContainer) {
                     modifier = Modifier.size(42.dp),
                 )
                 Column {
-                    Text(text = tr("درباره دلفان"), style = MaterialTheme.typography.titleLarge)
+                    Text(text = tr("درباره نکسا"), style = MaterialTheme.typography.titleLarge)
                     Text(
-                        text = trf("نسخه {0} — بازسازی بومی برای Android TV", BuildConfig.VERSION_NAME),
+                        text = trf("نسخه {0} — نکسا برای Android TV", BuildConfig.VERSION_NAME),
                         style = MaterialTheme.typography.labelMedium,
                         color = DelfanPalette.TextSecondary,
                     )
@@ -279,10 +306,10 @@ fun SettingsScreen(settings: SettingsRepository, container: AppContainer) {
             }
             Text(
                 text = if (mode == DataMode.REMOTE) {
-                    tr("این برنامه یک بازسازی مستقل برای تلویزیون است. در حالت سرور دلفان، فهرست، جزئیات، جستجو، مجموعه‌ها و ژانرها از API اصلی دریافت می‌شوند. ") +
-                        tr("پخش فقط وقتی مجاز است که سرور StatePlay را T برگرداند؛ این برنامه محدودیت سرور را دور نمی‌زند.")
+                    tr("نکسا یک برنامه بومی Android TV با پشتیبانی از چند سرور مستقل است. فهرست، جزئیات، جستجو و پخش از سرور فعال دریافت می‌شوند. ") +
+                        tr("پخش فقط وقتی مجاز است که سرور اجازه دهد؛ این برنامه محدودیت سرور را دور نمی‌زند.")
                 } else {
-                    tr("این برنامه یک بازسازی مستقل برای تلویزیون است. حالت نمونه آفلاین فعال است و همه عنوان‌ها و ویدیوها داده نمایشی هستند.")
+                    tr("نکسا یک برنامه بومی Android TV با پشتیبانی از چند سرور مستقل است. حالت نمونه آفلاین فعال است و همه عنوان‌ها و ویدیوها داده نمایشی هستند.")
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = DelfanPalette.TextSecondary,
@@ -294,7 +321,7 @@ fun SettingsScreen(settings: SettingsRepository, container: AppContainer) {
                 color = DelfanPalette.TextMuted,
             )
             Text(
-                text = tr("بسته اصلی: com.delfan.madp نسخه ۱ — نام برنامه: دلفان"),
+                text = tr("برنامه اصلی دلفان: com.delfan.madp — نام جدید برنامه: نکسا"),
                 style = MaterialTheme.typography.labelMedium,
                 color = DelfanPalette.TextMuted,
             )

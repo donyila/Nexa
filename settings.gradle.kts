@@ -20,5 +20,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "DelfanTV"
+rootProject.name = "NexaTV"
 include(":app")

@@ -1,4 +1,29 @@
-# Delfan — Native Android TV Reconstruction
+# Nexa — Native Android TV app for Delfan and OskolKhan
+
+**Nexa** is the multi-server evolution of the Delfan Android TV app. It is a native Kotlin/Jetpack Compose Android TV application with two independent media-server backends:
+
+- **Delfan** — the existing Delfan API integration, preserved with the original SharedPreferences and encrypted session files so existing installs keep their settings and account.
+- **OskolKhan** — an adapter built from the verified endpoints, protobuf models and URL conventions of `original-apk/OskolKhan.apk`.
+
+App display name: **Nexa** (applicationId stays `com.delfan.tv`, version 1.4.0 / versionCode 22). Keeping the package id avoids a destructive migration and lets the app update existing Delfan installs; the original Delfan app `com.delfan.madp` remains separately identifiable.
+
+- Multi-server architecture and UI: `Servers` rail item (سرورها) and Settings → سرور فعال → مدیریت سرورها. Each server has its own settings, encrypted session, catalogue, stream resolver and URL configuration; logging out of one does not affect the other.
+- OskolKhan analysis, verified API surface, assumptions and blockers: [`analysis/OSKOLKHAN_INTEGRATION.md`](analysis/OSKOLKHAN_INTEGRATION.md).
+- Delfan reference APK (untouched): `original-apk/Delfan.apk`. OskolKhan reference APK (untouched): `original-apk/OskolKhan.apk`.
+- OskolKhan live server compatibility is **not verified** because the reference app hides its upstream behind an obfuscated native local proxy; enter a compatible server address in the Servers screen. Delfan remains fully available and unchanged in behavior.
+
+## v1.4.0 — Nexa multi-server
+
+- New: `ServersScreen` (D-pad friendly) to switch the active server, see per-server endpoint and account state, log out per server, and edit/reset each server URL with an on-screen keyboard (including URL symbol keys).
+- New: `ServerManager`, `MediaServerAdapter`, OskolKhan protobuf decoders, API client, auth repository, catalogue repository and stream resolver.
+- New: `analysis/OSKOLKHAN_INTEGRATION.md` with verified endpoints/protobuf tags vs assumptions and required credentials/evidence.
+- Branding: app label and splash show **Nexa**; settings/about text updated; root project renamed `NexaTV`; version bumped to 1.4.0 (22). Application id stays `com.delfan.tv`.
+- Preserved: every Delfan screen, navigation/focus behavior, RTL/Persian localization, search, details, Media3 playback, settings, account and TVDB enrichment; existing unit/UI tests still pass.
+- Tests added: `OskolKhanProtocolTest`, `ServerManagerTest`, `OskolKhanRepositoryMockTest` (mock HTTP server using the verified paths and protobuf payloads; not a live OskolKhan server).
+
+---
+
+# Delfan — Original Android TV Reconstruction (history below)
 
 A new, native Android TV application for **Delfan (دلفان)**, rebuilt from the original APK's visual identity and discoverable screen structure. Built with Kotlin and Jetpack Compose, designed for a remote control and a 10-foot viewing distance, with Persian RTL typography.
 
@@ -109,7 +134,7 @@ Release build: run the workflow manually (**Run workflow**) or push a tag. The r
 
 The build was verified in this environment (`assembleDebug`, `aapt2` manifest check). Runtime behavior was not observed on a TV device or emulator here. Please check on a device:
 
-- Launch from the Android TV home row (banner and app name «دلفان»).
+- Launch from the Android TV home row (banner and app name Nexa).
 - D-pad navigation: side rail ↔ home hero ↔ rows; focus is always visible (scale + border).
 - Back: player controls → close track panel/hide controls → leave player; details → previous screen; top-level sections → Home.
 - RTL text and Persian digits alignment on 720p, 1080p and 4K.

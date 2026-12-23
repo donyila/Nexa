@@ -109,7 +109,7 @@ jobs:
           BT=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)
           echo "Using Android build-tools: $BT"
           "$BT/aapt2" dump badging "$APK" | tee apk-badging.txt
-          grep -q "^package: name='com.delfan.tv' versionCode='21' versionName='1.3.8'" apk-badging.txt
+          grep -q "^package: name='com.delfan.tv' versionCode='22' versionName='1.4.0'" apk-badging.txt
           grep -q "leanback-launchable-activity" apk-badging.txt
           VERIFY_LOG="$PWD/apksigner-verify.txt"
           "$BT/apksigner" verify --verbose --print-certs "$APK" | tee "$VERIFY_LOG"
@@ -264,7 +264,7 @@ jobs:
           BT=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)
           echo "Using Android build-tools: $BT"
           "$BT/aapt2" dump badging "$APK" | tee release-badging.txt
-          grep -q "^package: name='com.delfan.tv' versionCode='21' versionName='1.3.8'" release-badging.txt
+          grep -q "^package: name='com.delfan.tv' versionCode='22' versionName='1.4.0'" release-badging.txt
           grep -q "leanback-launchable-activity" release-badging.txt
           unzip -t "$APK"
 
