@@ -6,8 +6,10 @@ package com.delfan.tv.data.oskolkhan
  * Verified:
  * - Retrofit paths under /Ca8d5/..., GET or form-urlencoded POST (see [OskolKhanApiClient]).
  * - The reference app points Retrofit at a local native proxy (http://127.0.0.1:<port>/)
- *   and image/media URLs at http://127.0.0.1:<port>/Ca8dA/... . The real upstream host
- *   and the proxy handshake live in the obfuscated native library, not in readable code.
+ *   and image/media URLs at http://127.0.0.1:<port>/Ca8dA/... .
+ * - The native proxy is implemented in `libexo.so` and uses DoH, routing tables,
+ *   issued hosts, and an `x-oskol-pt` handshake. See analysis/OSKOLKHAN_NATIVE_PROXY.md.
+ * - Nexa does not integrate that native proxy. Direct HTTP is used instead.
  *
  * Assumption (configurable by the user):
  * - The cleartext network security config of the APK allows instantgame.ir, so it is

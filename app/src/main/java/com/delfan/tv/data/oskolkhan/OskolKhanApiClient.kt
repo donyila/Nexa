@@ -33,9 +33,11 @@ data class OskolKhanDeviceInfo(
  * HTTP client for the OskolKhan endpoints verified in the reference APK.
  *
  * Requests are sent directly to the configured base URL. The reference APK used
- * a native local proxy with an additional derived handshake; direct access has
- * not been verified against a live server and may require extra server-side
- * authorization.
+ * a native local proxy implemented by `libexo.so`, including DoH, routing tables,
+ * issued hosts, and an `x-oskol-pt` handshake. Nexa does not integrate that
+ * proxy; see `OskolKhanNativeProxy` and analysis/OSKOLKHAN_NATIVE_PROXY.md.
+ * Direct access has not been verified against a live server and may require extra
+ * server-side authorization.
  */
 class OskolKhanApiClient(
     context: Context,
