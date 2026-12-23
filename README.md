@@ -5,7 +5,7 @@
 - **Delfan** — the existing Delfan API integration, preserved with the original SharedPreferences and encrypted session files so existing installs keep their settings and account.
 - **OskolKhan** — an adapter built from the verified endpoints, protobuf models and URL conventions of `original-apk/OskolKhan.apk`.
 
-App display name: **Nexa** (applicationId stays `com.delfan.tv`, version 1.4.0 / versionCode 22). Keeping the package id avoids a destructive migration and lets the app update existing Delfan installs; the original Delfan app `com.delfan.madp` remains separately identifiable.
+App display name: **Nexa** (applicationId is now `com.nexa.tv`, version 1.4.0 / versionCode 22). The Kotlin source namespace remains `com.delfan.tv` to avoid a risky source migration. Nexa installs as a separate Android app and does not update or replace a Delfan install; the original Delfan app `com.delfan.madp` remains separately identifiable.
 
 - Multi-server architecture and UI: `Servers` rail item (سرورها) and Settings → سرور فعال → مدیریت سرورها. Each server has its own settings, encrypted session, catalogue, stream resolver and URL configuration; logging out of one does not affect the other.
 - OskolKhan analysis, verified API surface, assumptions and blockers: [`analysis/OSKOLKHAN_INTEGRATION.md`](analysis/OSKOLKHAN_INTEGRATION.md).
@@ -17,7 +17,7 @@ App display name: **Nexa** (applicationId stays `com.delfan.tv`, version 1.4.0 /
 - New: `ServersScreen` (D-pad friendly) to switch the active server, see per-server endpoint and account state, log out per server, and edit/reset each server URL with an on-screen keyboard (including URL symbol keys).
 - New: `ServerManager`, `MediaServerAdapter`, OskolKhan protobuf decoders, API client, auth repository, catalogue repository and stream resolver.
 - New: `analysis/OSKOLKHAN_INTEGRATION.md` with verified endpoints/protobuf tags vs assumptions and required credentials/evidence.
-- Branding: app label and splash show **Nexa**; settings/about text updated; root project renamed `NexaTV`; version bumped to 1.4.0 (22). Application id stays `com.delfan.tv`.
+- Branding: app label and splash show **Nexa**; settings/about text updated; root project renamed `NexaTV`; version bumped to 1.4.0 (22). Application id is `com.nexa.tv`.
 - Preserved: every Delfan screen, navigation/focus behavior, RTL/Persian localization, search, details, Media3 playback, settings, account and TVDB enrichment; existing unit/UI tests still pass.
 - Tests added: `OskolKhanProtocolTest`, `ServerManagerTest`, `OskolKhanRepositoryMockTest` (mock HTTP server using the verified paths and protobuf payloads; not a live OskolKhan server).
 
@@ -27,7 +27,7 @@ App display name: **Nexa** (applicationId stays `com.delfan.tv`, version 1.4.0 /
 
 A new, native Android TV application for **Delfan (دلفان)**, rebuilt from the original APK's visual identity and discoverable screen structure. Built with Kotlin and Jetpack Compose, designed for a remote control and a 10-foot viewing distance, with Persian RTL typography.
 
-- New package: `com.delfan.tv`
+- Application ID: `com.nexa.tv` (Kotlin source namespace remains `com.delfan.tv`)
 - Original APK (reference only, untouched): `original-apk/Delfan.apk` (`com.delfan.madp`)
 - Analysis: [`analysis/APK_ANALYSIS.md`](analysis/APK_ANALYSIS.md), [`analysis/SCREEN_INVENTORY.md`](analysis/SCREEN_INVENTORY.md), [`analysis/TECHNICAL_LIMITATIONS.md`](analysis/TECHNICAL_LIMITATIONS.md)
 
@@ -126,7 +126,7 @@ How to download the APK:
 1. Open the repository on GitHub → **Actions** → **Android TV Build** → latest run on `tv-rebuild`.
 2. Under **Artifacts**, download **delfan-tv-debug-apk.zip**.
 3. Unzip and install `app-debug.apk` on the Android TV device (e.g. with `adb install app-debug.apk` or a file manager).
-4. Because the signing key differs from the original app, uninstall the original Delfan first if both use the same package name on your device (this app uses `com.delfan.tv`, so it installs alongside).
+4. Nexa uses application ID `com.nexa.tv`, so it installs alongside Delfan (`com.delfan.madp`) and alongside any older `com.delfan.tv` build as a separate app with separate data. Android does not treat `com.nexa.tv` as an update of `com.delfan.tv`.
 
 Release build: run the workflow manually (**Run workflow**) or push a tag. The release job produces `delfan-tv-release.apk`. Without signing secrets it is unsigned. To sign it, add these repository secrets (never commit keys): `DELFAN_KEYSTORE_BASE64` (base64 of the keystore), `DELFAN_KEYSTORE_PASSWORD`, `DELFAN_KEY_ALIAS`, `DELFAN_KEY_PASSWORD`.
 

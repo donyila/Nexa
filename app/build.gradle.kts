@@ -34,11 +34,14 @@ if ((tvdbRequire || assembleRequested) && tvdbApiKey.isBlank()) {
 }
 
 android {
+    // Keep the Kotlin/R resource namespace stable. Only applicationId changes,
+    // so the app can have an independent Android identity without a risky
+    // source-package migration.
     namespace = "com.delfan.tv"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.delfan.tv"
+        applicationId = "com.nexa.tv"
         minSdk = 23
         targetSdk = 34
         versionCode = 22
