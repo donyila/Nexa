@@ -32,6 +32,8 @@ class OskolKhanAuthRepository(
     private val _state = MutableStateFlow<AuthState>(AuthState.Loading)
     override val state: StateFlow<AuthState> = _state.asStateFlow()
 
+    override val supportsGuestLogin: Boolean = true
+
     private fun baseUrl(): String = client.baseUrl()
 
     private fun credentialsMayBeSent(): Boolean =
@@ -41,13 +43,20 @@ class OskolKhanAuthRepository(
         "سرور اسکول‌خان با HTTP تنظیم شده است و ارسال رمز روی HTTP ناامن است. " +
             "برای فعال‌کردن ورود، ابتدا در تنظیمات گزینه «اجازه ورود روی HTTP» را روشن کنید."
 
+    private fun guestInsecureBlockedMessage(): String =
+        "سرور اسکول‌خان با HTTP تنظیم شده است و دریافت نشست روی HTTP ناامن است. " +
+            "برای فعال‌کردن ورود مهمان، ابتدا ریسک HTTP را تأیید کنید."
+
     private fun persist(oAuth: OkOAuth, fallbackUserName: String) {
-        val display = listOf(oAuth.name, oAuth.family).filter { it.isNotBlank() }.joinToString(" ")
+        val display = listOf(oAuth.name, oAuth.family)
+            .filter { it.isNotBlank() }
+            .joinToString(" ")
+            .ifBlank { fallbackUserName }
         store.save(
             StoredSession(
                 userName = oAuth.name.ifBlank { fallbackUserName },
                 token = oAuth.carry,
-                displayName = oAuth.name.ifBlank { null },
+                displayName = display.ifBlank { null },
                 subscriptionStatus = when {
                     oAuth.vip -> if (oAuth.vipLevel > 0) "VIP $oAuth.vipLevel" else "VIP"
                     oAuth.plan > 0 -> "Plan ${oAuth.plan}"
@@ -94,10 +103,13 @@ class OskolKhanAuthRepository(
      * Official guest login (POST /init/GSTAuth with the public `_plh` constant).
      * Guest sessions do not use a password and are stored like normal sessions.
      */
-    suspend fun guestLogin(): AuthResult {
+    override suspend fun guestLogin(): AuthResult {
         if (settings.dataMode.value == DataMode.SAMPLE) {
             return AuthResult.Unavailable("در حالت نمونه، ورود به سرور غیرفعال است.")
         }
+        // Guest login returns a session token. Do not request it over plain HTTP
+        // until the user explicitly accepts the insecure-transport risk.
+        if (!credentialsMayBeSent()) return AuthResult.Error(guestInsecureBlockedMessage())
         return try {
             val oAuth = client.guestAuth()
             if (oAuth.status && oAuth.carry.isNotBlank()) {

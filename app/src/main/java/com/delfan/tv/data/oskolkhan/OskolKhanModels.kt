@@ -333,7 +333,13 @@ data class OkFile(
     val adaptive: Boolean = false,
     val softSub: Boolean = false,
     val extraInfo: List<String> = emptyList(),
+    /** FileV2 tag 14. Live trailers have this flag set. */
+    val social: Boolean = false,
 ) {
+    /** Social entries and external URLs are trailers, not playable media files. */
+    val isTrailer: Boolean
+        get() = social || OskolKhanProtocol.isExternalHttpUrl(urn)
+
     val label: String
         get() = title.firstOrNull { it.isNotBlank() }
             ?: description.takeIf { it.isNotBlank() }
@@ -363,6 +369,7 @@ data class OkFile(
                     11 -> title.add(r.readString())
                     12 -> out = out.copy(size = r.readInt())
                     13 -> extra.add(r.readString())
+                    14 -> out = out.copy(social = r.readBool())
                     17 -> out = out.copy(isDub = r.readBool())
                     else -> return@protoFields false
                 }

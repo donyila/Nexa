@@ -150,7 +150,7 @@ Result: `TVDB_API_KEY=local-build-verification-placeholder ./gradlew assembleDeb
 
 ## 7. Remaining blockers to real OskolKhan connectivity
 
-1. The original app's native proxy is not reproduced. Direct HTTP works for catalog, search, guest auth and images, but full playback URL signing (`spike`, issued hosts) is not implemented.
+1. The original app's native proxy is not reproduced. Direct HTTP works for catalog, search, guest auth and images, but full playback URL signing (`spike`, issued hosts) is not implemented. `rb.java` shows `spike()` is a native method in `libexo.so`; the issued host is dynamic and includes server `PreLoad` salt data. No public protocol specification exists.
 2. The upstream host is verified live: `185.229.134.55` with `Host: instantgame.ir`. Public DNS for `instantgame.ir` is NXDOMAIN.
 3. Guest auth, catalog, detail, search and images are live-verified. Authorized paid-session behavior is unverified because no account is available.
 4. `PreLoad.Envs` and `PreLoad.ns` are live-observed and decoded, but their native initialization path is not reproduced.

@@ -244,7 +244,7 @@ class OskolKhanRepository(
             trailerUrl = trailer,
             isSample = false,
             detailLoaded = true,
-            statePlay = allFiles.any { it.urn.isNotBlank() && !OskolKhanProtocol.isExternalHttpUrl(it.urn) },
+            statePlay = allFiles.any { it.urn.isNotBlank() && !it.isTrailer },
             stateDownload = files?.downloadable == true,
             availability = if (ok.isDub) com.delfan.tv.domain.model.MediaAvailability.DUBBED else com.delfan.tv.domain.model.MediaAvailability.NONE,
         )
@@ -256,9 +256,10 @@ class OskolKhanRepository(
         type: MediaType,
         files: List<OkFile>,
     ): Pair<List<Season>, List<StreamOption>> {
-        // External URLs (YouTube trailers/featurettes) are not playable media
-        // streams. The live API returns only this trailers group outside Iran.
-        val streamFiles = files.filter { it.urn.isNotBlank() && !OskolKhanProtocol.isExternalHttpUrl(it.urn) }
+        // Social entries and external URLs (YouTube trailers/featurettes) are not
+        // playable media streams. The live API returns only this trailers group
+        // from the current test environment.
+        val streamFiles = files.filter { it.urn.isNotBlank() && !it.isTrailer }
         if (streamFiles.isEmpty()) return emptyList<Season>() to emptyList()
         fun option(f: OkFile) = StreamOption(
             id = f.id.toString(),

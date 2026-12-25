@@ -438,5 +438,25 @@ object UiText {
         "ورود از طریق سرور فعال انجام می‌شود. رمز فقط برای همین درخواست استفاده می‌شود و ذخیره نمی‌شود؛ " to "Sign-in is performed through the active server. The password is used only for this request and is not stored; ",
         "راه‌های ارتباطی و اطلاعیه‌ها" to "Contact channels and announcements",
         "اطلاعیه‌ها از سرور فعال دریافت شدند. ارسال تیکت و درخواست فیلم در این نسخه پیاده‌سازی نشده است." to "Announcements were loaded from the active server. Ticket submission and title requests are not implemented in this version.",
+
+        // Guest login and OskolKhan connection details
+        "ورود مهمان" to "Guest Login",
+        "ورود مهمان (بدون حساب کاربری)" to "Guest Login (No Account)",
+        "ورود مهمان بدون نام کاربری و رمز انجام می‌شود. سرور یک نشست مهمان برمی‌گرداند و آن نشست روی دستگاه ذخیره می‌شود." to "Guest login needs no username or password. The server returns a guest session, and that session is stored on the device.",
+        "ورود مهمان موفق بود." to "Guest login succeeded.",
+        "ورود مهمان از سوی سرور اسکول‌خان پذیرفته نشد." to "The OskolKhan server did not accept guest login.",
+        "ورود مهمان ناموفق بود." to "Guest login failed.",
+        "ورود مهمان برای این سرور پشتیبانی نمی‌شود." to "Guest login is not supported for this server.",
+        "سرور اسکول‌خان با HTTP تنظیم شده است و دریافت نشست روی HTTP ناامن است. " to "The OskolKhan server is configured with HTTP, and receiving a session over HTTP is unsafe. ",
+        "برای فعال‌کردن ورود مهمان، ابتدا ریسک HTTP را تأیید کنید." to "To enable guest login, first accept the HTTP risk.",
+        "سرور فعال فقط HTTP است و ارسال رمز یا نشست روی HTTP ناامن است. " to "The active server uses HTTP only, and sending a password or session over HTTP is unsafe. ",
+        "تا زمانی که ریسک را صریحاً تأیید نکنید، رمز یا نشست ارسال نمی‌شود." to "The password or session is not sent until you explicitly accept the risk.",
+        "اطلاعات ورود فقط به سرور فعال ارسال می‌شود." to "Sign-in data is sent only to the active server.",
+        "نشانی مستقیم اسکول‌خان تأیید شده است. اگر نشانی دیگری دارید، می‌توانید آن را تغییر دهید." to "The direct OskolKhan address is verified. If you have another address, you can change it.",
+        "نشانی سرور اسکول‌خان پیدا نشد. نشانی اتصال را در صفحه سرورها بررسی کنید." to "The OskolKhan server address was not found. Check the connection address on the Servers screen.",
+        "اتصال به سرور اسکول‌خان برقرار نشد. شبکه و نشانی سرور را بررسی کنید." to "Could not connect to the OskolKhan server. Check the network and server address.",
+        "زمان انتظار برای پاسخ سرور اسکول‌خان تمام شد. دوباره تلاش کنید." to "The OskolKhan server response timed out. Try again.",
+        "اتصال امن (HTTPS) به سرور اسکول‌خان برقرار نشد. گواهی TLS سرور معتبر نیست." to "Could not make a secure (HTTPS) connection to the OskolKhan server. The server TLS certificate is not valid.",
+        "سرور اسکول‌خان برای این عنوان فقط تریلر (یوتیوب) برگرداند و لینک پخش کامل در دسترس نیست." to "The OskolKhan server returned only YouTube trailers for this title, and no full playback link is available.",
     )
 }

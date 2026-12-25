@@ -126,7 +126,11 @@ sealed interface AuthResult {
 
 interface AuthRepository {
     val state: StateFlow<AuthState>
+    /** True when this server offers the public guest login flow. */
+    val supportsGuestLogin: Boolean get() = false
     suspend fun login(userName: String, password: String): AuthResult
+    suspend fun guestLogin(): AuthResult =
+        AuthResult.Unavailable("ورود مهمان برای این سرور پشتیبانی نمی‌شود.")
     suspend fun register(userName: String, password: String): AuthResult
     suspend fun refresh(): AuthResult
     fun logout()

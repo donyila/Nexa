@@ -30,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.delfan.tv.domain.repository.AuthRepository
@@ -111,8 +112,8 @@ fun LoginScreen(
                     mode == DataMode.SAMPLE ->
                         tr("در حالت نمونه، سرور احراز هویت متصل نیست و ورود واقعی انجام نمی‌شود.")
                     !insecureAllowed ->
-                        tr("سرور فعال فقط HTTP است و ارسال رمز روی HTTP ناامن است. ") +
-                            tr("تا زمانی که ریسک را صریحاً تأیید نکنید، رمز شما ارسال نمی‌شود.")
+                        tr("سرور فعال فقط HTTP است و ارسال رمز یا نشست روی HTTP ناامن است. ") +
+                            tr("تا زمانی که ریسک را صریحاً تأیید نکنید، رمز یا نشست ارسال نمی‌شود.")
                     else ->
                         tr("ورود از طریق سرور فعال انجام می‌شود. رمز فقط برای همین درخواست استفاده می‌شود و ذخیره نمی‌شود؛ ") +
                             tr("فقط نام کاربری و توکن روی دستگاه به‌صورت رمزنگاری‌شده نگهداری می‌شوند.")
@@ -124,6 +125,31 @@ fun LoginScreen(
                 TvButton(
                     text = tr("تأیید ریسک و اجازه ارسال روی HTTP (ناامن)"),
                     onClick = { settings.setInsecureLoginAllowed(true) },
+                )
+            }
+            if (auth.supportsGuestLogin && mode == DataMode.REMOTE) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    TvButton(
+                        text = if (busy) tr("در حال ارسال…") else tr("ورود مهمان (بدون حساب کاربری)"),
+                        onClick = {
+                            if (!busy) {
+                                activeField = null
+                                busy = true
+                                scope.launch {
+                                    message = auth.guestLogin().messageText()
+                                    busy = false
+                                }
+                            }
+                        },
+                        style = TvButtonStyle.Secondary,
+                        enabled = !busy,
+                        modifier = Modifier.testTag("guest-login-button"),
+                    )
+                }
+                Text(
+                    text = tr("ورود مهمان بدون نام کاربری و رمز انجام می‌شود. سرور یک نشست مهمان برمی‌گرداند و آن نشست روی دستگاه ذخیره می‌شود."),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = DelfanPalette.TextSecondary,
                 )
             }
             TvTextField(

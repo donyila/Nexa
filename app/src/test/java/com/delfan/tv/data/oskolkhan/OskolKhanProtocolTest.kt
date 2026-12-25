@@ -88,6 +88,30 @@ class OskolKhanProtocolTest {
     }
 
     @Test
+    fun decodesSocialTrailerFlagFromFileV2() {
+        val trailer = OkFile.decode(
+            concat(
+                intField(1, 900),
+                stringField(2, "media/trailer.mp4"),
+                stringField(11, "تریلر"),
+                boolField(14, true),
+            )
+        )
+        assertTrue(trailer.social)
+        assertTrue(trailer.isTrailer)
+
+        val stream = OkFile.decode(
+            concat(
+                intField(1, 901),
+                stringField(2, "media/movie.mp4"),
+                stringField(11, "فیلم"),
+            )
+        )
+        assertFalse(stream.social)
+        assertFalse(stream.isTrailer)
+    }
+
+    @Test
     fun decodesPackedRepeatedIntsFromLiveServer() {
         val title = concat(
             intField(1, 5),

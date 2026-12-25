@@ -70,9 +70,10 @@ Direct API base verified live: `http://185.229.134.55/` with `Host: instantgame.
 - `OskolKhanProtocol`: verified base URL `http://185.229.134.55/`, Host header helper, unprefixed direct paths, direct image/backdrop URLs, guest `_plh` constant.
 - `ProtoWire` + `OskolKhanModels`: protobuf reader supporting varint and packed repeated ints; decoders for the messages above.
 - `OskolKhanApiClient`: GET/form POST requests, Host header on the pinned IP, preload cache, OAuth/data/UserStuff/operator calls, `guestAuth()`.
-- `OskolKhanAuthRepository`: independent encrypted session store; `/init/eauth` login; `guestLogin()` via `/init/GSTAuth`; `/init/Auth` refresh; isolated logout.
+- `OskolKhanAuthRepository`: independent encrypted session store; `/init/eauth` login; `guestLogin()` via `/init/GSTAuth`; `/init/Auth` refresh; isolated logout. Guest and password login over HTTP require explicit risk acceptance.
+- `LoginScreen` / `AccountScreen`: show a Guest Login option only for the OskolKhan server, plus clear authentication and connection errors.
 - `OskolKhanRepository`: home rows (notice sections filtered), movies/series, get-more pagination, search, details, seasons/episodes/streams, related titles, cast and people. External trailer URLs are kept as `trailerUrl`, not as playable streams.
-- `OskolKhanStreamResolver`: uses `/UserStuff/GetFilesV2/{id}`; rejects external YouTube/trailer entries and reports when no playable stream exists.
+- `OskolKhanStreamResolver`: uses `/UserStuff/GetFilesV2/{id}`; rejects social (`Social=1`) and external YouTube/trailer entries and reports when no playable stream exists.
 - Honest unsupported results: collections, favourites mutation/local sync, and genre pages that need unverified ids return empty/failure rather than fake data.
 
 ## 3. Assumptions and unverified behavior
@@ -81,18 +82,20 @@ Direct API base verified live: `http://185.229.134.55/` with `Host: instantgame.
 2. **`x-oskol-pt` is not sent.** It is a local-proxy random token, not part of the verified direct API requests. Nexa does not fabricate it.
 3. **Session semantics**: subsequent data calls appear to use the stored `carry` token/server-side session. No Java code sends `carry` as an Authorization header; OAuth `carry` is passed in form fields for specific auth/user endpoints. Guest token did not change `GetFilesV2` results.
 4. **Subscription/access rules**: `Vip`, `VipLevel` and `plan` are decoded and displayed as account status. Paid-session playback and error codes are unverified.
-5. **Full media access**: `GetFilesV2` returned only the trailers group outside Iran. Real stream files require an allowed region and/or authorized session. Nexa does not bypass this.
-6. **Stream URL signing**: the original app uses issued hosts and native `spike` logic. This is not reproduced; direct playback of relative file URNs is unverified.
-7. **Subtitles**: `GetTracks` is decoded; `/r/` and `/srt/` returned 504 during tests, so subtitle wiring is not implemented.
-8. **Guest UI**: `guestLogin()` is implemented in the client/auth repository and tested; no new guest button was added to the shared login/account screens. Catalog and images work without a session.
+5. **Full media access**: `GetFilesV2` and `GetFilesV1` returned only social trailer entries (`Social=1`, group `Color=22`, YouTube URLs) from this environment. The endpoint takes no parameters. Geographic filtering versus account/subscription permission is unverified; an authorized account in an allowed region is required. Nexa does not bypass this.
+6. **Stream URL signing**: the original app uses issued hosts and native `spike` logic in `libexo.so`. There is no public specification; it is not reproduced. Direct playback of relative file URNs is unverified.
+7. **Subtitles**: `GetTracks` is decoded; `/r/` and `/srt/` return nginx 504, so subtitle wiring is not implemented.
+8. **Guest UI**: Guest Login buttons are implemented in `LoginScreen` and `AccountScreen` and covered by UI and persistence tests. Guest and password login over HTTP require explicit risk acceptance.
 9. **StarterOskol**: public file format decoded (`XOR 0x33` → Zstandard → `PModel.interfacess`). It is not loaded by Nexa; the direct API path does not need it.
+10. **Transport security**: HTTPS on the pinned IP uses an expired `instantgame.ir` certificate. Nexa does not disable TLS validation. The default remains pinned HTTP with explicit risk gating for login/guest login; a valid certificate on a resolvable domain is required for secure transport.
 
 ## 4. Remaining blockers
 
-- Full playback files are not returned from outside Iran; only YouTube trailers are returned for tested titles.
-- No authorized OskolKhan account is available to test paid-session behavior.
-- The native issued-host/`spike` playback signing is proprietary and not independently implemented.
-- Subtitle endpoints `/r/` and `/srt/` time out.
+- Full playback files are not returned from this environment; only social trailer entries are returned for tested titles. The exact cause (geographic filtering versus account/subscription permission) is unverified.
+- No authorized OskolKhan account or Iranian egress is available to test paid-session/region behavior.
+- The native issued-host/`spike` playback signing is proprietary and has no public specification.
+- Subtitle endpoints `/r/` and `/srt/` return nginx 504.
+- HTTPS uses an expired certificate on the pinned IP; secure transport requires a valid certificate from the operator.
 - The complete native load path for StarterOskol and `PreLoad.Envs`/`ns` initialization is not reconstructed. It is not needed for the verified catalog path.
 
 ## 5. Multi-server architecture summary

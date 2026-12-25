@@ -207,9 +207,17 @@ class OskolKhanRepositoryMockTest {
             stringField(2, "https://www.youtube.com/watch?v=x"),
             stringField(11, "تیزر رسمی"),
             stringField(13, "رسمی"),
+            boolField(14, true),
+        )
+        val socialRelative = concat(
+            intField(1, 901),
+            stringField(2, "media/trailer.mp4"),
+            stringField(11, "تریلر داخلی"),
+            boolField(14, true),
         )
         val group = concat(
             fieldBytes(3, trailer),
+            fieldBytes(3, socialRelative),
             intField(4, 22),
         )
         return concat(fieldBytes(1, group), boolField(2, true), boolField(4, true))
@@ -252,13 +260,34 @@ class OskolKhanRepositoryMockTest {
         assertEquals("https://www.youtube.com/watch?v=x", item.trailerUrl)
 
         enqueueProto(trailerFilesProto())
+        val files = kotlinx.coroutines.runBlocking { client.filesV2("5") }
+        assertEquals(2, files.allFiles.size)
+        assertTrue(files.allFiles.all { it.social })
+        assertTrue(files.allFiles.all { it.isTrailer })
+
+        enqueueProto(trailerFilesProto())
         val result = kotlinx.coroutines.runBlocking { OskolKhanStreamResolver(client).resolve("5", null) }
         assertTrue(result.isFailure)
     }
 
     @Test
-    fun guestAuthUsesOfficialGstEndpoint() {
+    fun guestLoginIsBlockedOnHttpWithoutAcknowledgement() {
         val auth = OskolKhanAuthRepository(client, store, settings)
+
+        val result = kotlinx.coroutines.runBlocking { auth.guestLogin() }
+
+        assertTrue(result is com.delfan.tv.domain.repository.AuthResult.Error)
+        assertTrue((result as com.delfan.tv.domain.repository.AuthResult.Error).message.contains("HTTP"))
+        assertEquals(0, server.requestCount)
+        assertTrue(store.load() == null)
+        assertTrue(auth.state.value !is AuthState.Authenticated)
+    }
+
+    @Test
+    fun guestAuthUsesOfficialGstEndpoint() {
+        settings.setInsecureLoginAllowed(true)
+        val auth = OskolKhanAuthRepository(client, store, settings)
+        assertTrue(auth.supportsGuestLogin)
         val oAuth = concat(
             boolField(1, true),
             intField(4, 1),

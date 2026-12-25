@@ -187,18 +187,26 @@ ServerManager / OskolKhanAuthRepository.restore()
   - Added `guestAuth()` using `POST /init/GSTAuth` and `_plh=834729`.
 - `OskolKhanAuthRepository.kt`
   - Added `guestLogin()` that stores the returned guest session in the existing isolated session store.
+  - Requires explicit HTTP risk acceptance before requesting a guest session over plain HTTP.
+  - Stores the full display name (`name` + `family`) so restored sessions match live state.
+- `LoginScreen.kt` / `AccountScreen.kt`
+  - Added the Guest Login option for OskolKhan only (`supportsGuestLogin`).
+  - Shows clear authentication and connection errors.
+- `OskolKhanApiClient.kt`
+  - Maps DNS, connect, timeout and TLS failures to clear user-facing errors.
 - `ProtoWire.kt`
   - Added `forEachInt()` for unpacked (wire type 0) and packed (wire type 2) repeated int fields.
 - `OskolKhanModels.kt`
   - `OkTitle` genres/countries and `OkDetail` countries/languages/genres now decode packed fields.
+  - `OkFile` decodes tag 14 (`Social`); social entries and external URLs are treated as trailers.
 - `OskolKhanRepository.kt`
   - Filters home sections with no valid title/id (drops notice section).
   - Filters external `http(s)` file URNs out of playback streams.
   - Sets `trailerUrl` from the detail trailer or the first external trailer file.
   - Sets `statePlay` only when a non-external file exists.
 - `OskolKhanStreamResolver.kt`
-  - Rejects external YouTube/trailer URLs as playable streams and returns a clear error.
-- Tests updated/added in `OskolKhanProtocolTest.kt` and `OskolKhanRepositoryMockTest.kt`.
+  - Rejects social and external YouTube/trailer URLs as playable streams and returns a clear error.
+- Tests updated/added in `OskolKhanProtocolTest.kt`, `OskolKhanRepositoryMockTest.kt`, `ServerManagerTest.kt` and `GuestLoginUiTest.kt`.
 
 No Delfan network code, account data, or reference APK was changed. Package remains `com.nexa.tv`.
 
@@ -219,13 +227,16 @@ TVDB_API_KEY=local-build-verification-placeholder ./gradlew testDebugUnitTest \
   --tests 'com.delfan.tv.server.ServerManagerTest' --console=plain
 ```
 
-Result: **BUILD SUCCESSFUL**. 26 tests, 0 failures, 0 errors, 0 skipped:
-- `OskolKhanProtocolTest`: 7
-- `OskolKhanRepositoryMockTest`: 7
+Result: **BUILD SUCCESSFUL**. 43 tests, 0 failures, 0 errors, 0 skipped (focused run including guest UI and Delfan regression tests):
+- `OskolKhanProtocolTest`: 8
+- `OskolKhanRepositoryMockTest`: 8
 - `OskolKhanNativeProxyTest`: 5
-- `ServerManagerTest`: 7
+- `ServerManagerTest`: 8
+- `GuestLoginUiTest`: 2
+- `DelfanProtocolTest`: 7
+- `DelfanRemoteStreamResolverTest`: 5
 
-The new tests cover host-header helper, unprefixed paths, direct image URLs, packed repeated ints, guest auth request/persistence, notice-section filtering, trailer-only file handling, and stream rejection.
+The tests cover host-header helper, unprefixed paths, direct image URLs, packed repeated ints, social-trailer decoding, guest auth request/persistence/restore, HTTP-risk gating, guest UI success and error display, notice-section filtering, trailer-only file handling, stream rejection, and Delfan protocol/playback resolver regressions.
 
 ### 8.3 Public endpoint tests
 Completed from this environment (outside Iran):
@@ -248,16 +259,81 @@ Not performed with real media. The API did not return a playable media URL from 
 
 ## 9. Remaining blockers
 
-1. **Full media access is region/account restricted.** For all tested titles, `GetFilesV2` returned only the trailers group (`GroupInfoV2.Color=22`, YouTube URNs). Real stream files were not returned. This is a server-side access/region limitation. Nexa does not bypass it.
-2. **Paid/authorized session not tested.** An authorized account in an allowed region is required to test real streams.
-3. **Native playback signing not implemented.** The issued-host and `spike` URL generation inside `libexo.so` is proprietary and not independently recovered. Direct relative-URL playback is untested.
-4. **Subtitle endpoints time out.** `/r/{id}` and `/srt/{path}` returned 504 during tests.
-5. **Guest login UI is not added.** `guestLogin()` is implemented in the client and auth repository and covered by a mock test, but no new button was added to the shared login/account screens. Catalog and images work without a session.
+1. **Full media access is server-side filtered.** For all tested titles, `GetFilesV2` and `GetFilesV1` returned only social trailer entries (`Social=1`, group `Color=22`, YouTube URNs). Real stream files were not returned. See section 11.2 for the cause analysis.
+2. **Paid/authorized session and Iranian egress are not tested.** An authorized account in an allowed region is required to separate geographic filtering from account/subscription filtering.
+3. **Native playback signing not implemented.** The issued-host and `spike` URL generation inside `libexo.so` is proprietary and not publicly documented. See section 11.4. Direct relative-URL playback is untested.
+4. **Subtitle endpoints time out.** `/r/{id}` and `/srt/{path}` return nginx 504. See section 11.3.
+5. **Secure transport is not available on the pinned host.** HTTPS presents an expired certificate. Guest login and password login are blocked over HTTP until explicit risk acceptance. See section 11.5.
 6. **StarterOskol full load path is not implemented.** It is not needed for the verified direct API path. It would be needed only for a full independent reimplementation of the native routing/bootstrap layer.
+7. **Real-device playback is not tested.** No playable URL was returned, so no playback success is claimed.
 
 ## 10. Required input to close the remaining gaps
 
 - An authorized OskolKhan test session used in an allowed region (never committed) to verify real `GetFilesV2` responses and playback.
 - Or public technical documentation/permission for the native issued-host and `spike` protocol.
 - A working subtitle endpoint or a sample title that returns tracks.
-- Confirmation of the intended guest-login entry point in Nexa's shared UI, if a visible guest button is wanted.
+- A valid TLS certificate on a resolvable domain (or on the IP) if secure transport is required from the operator.
+
+## 11. Follow-up: guest UI, trailer-only cause, subtitle 504 and transport security (2026-12-25)
+
+### 11.1 Guest login UI and session isolation
+
+- `LoginScreen` shows **Guest Login (No Account)** only when `auth.supportsGuestLogin` is true. `AccountScreen` also shows a Guest Login button in the signed-out state.
+- Both buttons call `AuthRepository.guestLogin()`, which reaches `OskolKhanAuthRepository.guestLogin()` and the verified `POST /init/GSTAuth` request with `_plh=834729`.
+- Guest login is blocked on plain HTTP until the user accepts the HTTP risk. The error is shown in the login screen and no request is sent.
+- The guest session is stored in `oskolkhan_secure_session`; Delfan uses `delfan_secure_session`. Restore and logout tests confirm that the stores stay independent.
+- The stored display name includes both `Name` and `Family`, so a restored guest shows `FREE USER` like the live login state.
+- `GuestLoginUiTest` verifies the button click, the GSTAuth request, the stored session and the blocked-HTTP error. `ServerManagerTest` verifies guest session restore and independent Delfan storage.
+
+### 11.2 Why GetFilesV2 returns only YouTube trailer groups
+
+Live response evidence for `GET /UserStuff/GetFilesV2/112267998` (2,891 bytes):
+
+- Root group field 4 = `22`.
+- 16 files. Each file has field 14 = `1` (`Social`), field 2 = `https://www.youtube.com/watch?v=...`, field 10 = `10`, field 11 = a trailer title, field 13 = labels such as `تریلر` / `رسمی`.
+- `GetFilesV1/112267998` (2,907 bytes) returns the same 16 social YouTube entries plus extra metadata. No non-social file was present in either version.
+- Title `1120259240` returns one social entry (187 bytes) with the same pattern.
+
+APK evidence:
+
+- `tj7.f(long)` is `GET /UserStuff/GetFilesV2/{id}` and `tj7.g(long)` is `GET /UserStuff/GetFilesV1/{id}`. They take only the path id; there are no form or query parameters.
+- `FileV2` tag 14 is `Social`. The app's `mh1` checks `fileV2.getSocial()`; social entries go to the trailer lookup (`rt4.h(..., "trailer", ...)`), while non-social entries open the player.
+- `GetFilesV2` is therefore expected to contain `Social=1` entries for trailers. Those entries are not playable full-media files.
+
+Cause conclusions:
+
+| Candidate cause | Result |
+|---|---|
+| Missing request parameters in Nexa | Ruled out. The APK sends no parameters for this endpoint. |
+| Missing guest token in Nexa | Not the cause of the list. The direct request with no session and with the guest token returned the same social entries. The Retrofit contract does not pass `carry` here. |
+| Native playback signing | Not the cause of the missing list. Signing is applied after a file entry exists to build a playable URL. It remains a blocker for playback. |
+| Geographic/IP filtering | Possible and unverified. This environment is outside Iran and cannot test an Iranian egress. No geo headers were forged. |
+| Account/subscription permission | Possible and unverified. No authorized account is available. The server may also tie permission to proxy/session state that direct HTTP does not reproduce. |
+
+Confirmed: the server filters the file list and returns only social trailer entries to this environment. The exact split between geographic filtering and account/subscription permission cannot be proven without an authorized Iranian session. Nexa does not bypass either restriction.
+
+### 11.3 `/r/` and `/srt/` 504 responses
+
+- `SidecarPrefetchWorker` calls `/r/{id}?C=0` or `/r/{id}/{S}/{E}?C=0` to get `SubTitleParent`. It selects a sidecar entry (language tag 8 or 254) and then calls `/srt/{Path}` to fetch the subtitle text.
+- Live checks: `/r/112267998?C=0` → 504 nginx in 0.49 s; `/r/112267998/1/1?C=0` → 504 in 0.49 s; `/srt/test` → 504 nginx after about 12.5 s; `/r/1120259240` → 504.
+- These are subtitle routes, not stream resolution routes. The upstream subtitle service is unavailable or timing out from this environment. No subtitle success is claimed.
+
+### 11.4 `spike` and issued-host playback signing
+
+Decompiled `rb.java` shows the playback URL construction:
+
+1. The file URN is normalized with `py1.j`.
+2. `py1.f(100)` generates a random alphanumeric string from `SecureRandom`; it is split into 60-character chunks and joined with `.`.
+3. That value is combined with `new String(py1.k(ib5.i().getSalt().w(), 69), tg0.a)` using `py1.k` (XOR with 69). The salt comes from server `PreLoad` data.
+4. `Interfaces.spike("/" + j, issuedHost)` and `Interfaces.spike("PalangOskol" + py1.f(200) + "PalangOskol", issuedHost)` produce two URL segments.
+5. The player URL is `http://{issuedHost}:{port}/{spike1}/{spike2}/{file}`. The issued host is passed to `Interfaces.noteIssuedHost` and saved in `proxy_issued_hosts`.
+
+`Interfaces.spike` and `noteIssuedHost` are native methods implemented in `libexo.so`. There is no public specification or redistribution license. The issued host and salt are dynamic. The signing cannot be implemented from verified public protocol information; it needs the undocumented native algorithm or operator documentation/permission. Nexa does not fabricate `spike` signatures.
+
+### 11.5 Security review of the HTTP/IP upstream
+
+- The verified direct API uses plain HTTP. Requests and responses are not encrypted or authenticated at the transport layer. Catalog and image requests need no session; login and guest login return a session token (`carry`).
+- HTTPS test: `https://185.229.134.55/test/hi` and `https://185.229.134.55/init/GSTAuth` with `Host`/SNI `instantgame.ir` return HTTP 200 when certificate validation is ignored for the test only. The certificate is issued for `instantgame.ir` by Let's Encrypt E5 and expired on 2025-03-11. Public DNS for `instantgame.ir` is NXDOMAIN.
+- Android system TLS validation rejects the expired certificate. Nexa does not disable TLS validation or pin the expired certificate. HTTPS can be used when the user configures a valid HTTPS address; the auth repository already allows HTTPS without the HTTP risk flag.
+- Mitigation in Nexa: password login, session refresh and guest login are blocked over HTTP until the user explicitly accepts the risk. Guest login now follows this rule. URLs are redacted in logs; passwords and tokens are never logged. The guest session is stored in encrypted storage (`SecureSessionStore` / `EncryptedSharedPreferences`, with memory-only fallback if encryption is unavailable).
+- Required from the operator for secure transport: a valid certificate on a resolvable domain (or a valid certificate for the IP). The expired certificate on the pinned IP is not safe to use.

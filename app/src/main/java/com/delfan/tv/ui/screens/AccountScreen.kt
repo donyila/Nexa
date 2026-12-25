@@ -62,6 +62,7 @@ fun AccountScreen(
     val authState by container.auth.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var message by remember { mutableStateOf<String?>(null) }
+    var guestBusy by remember { mutableStateOf(false) }
     var remoteReload by remember { mutableStateOf(0) }
     val loggedIn = mode == DataMode.REMOTE && authState is AuthState.Authenticated
     val firstActionFocus = remember { FocusRequester() }
@@ -144,13 +145,34 @@ fun AccountScreen(
                     is AuthState.Guest -> {
                         Text(text = tr("وارد حساب کاربری نشده‌اید"), style = MaterialTheme.typography.titleLarge)
                         Text(
-                            text = tr("برای ورود، ثبت‌نام و مشاهده وضعیت اشتراک از دکمه‌های زیر استفاده کنید. اطلاعات ورود فقط به سرور دلفان ارسال می‌شود."),
+                            text = tr("برای ورود، ثبت‌نام و مشاهده وضعیت اشتراک از دکمه‌های زیر استفاده کنید. اطلاعات ورود فقط به سرور فعال ارسال می‌شود."),
                             style = MaterialTheme.typography.bodyMedium,
                             color = DelfanPalette.TextSecondary,
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 4.dp)) {
                             TvButton(text = tr("ورود به حساب کاربری"), onClick = onLogin, style = TvButtonStyle.Primary, focusRequester = firstActionFocus)
                             TvButton(text = tr("ثبت‌نام"), onClick = onLogin)
+                            if (container.auth.supportsGuestLogin) {
+                                TvButton(
+                                    text = if (guestBusy) tr("در حال ارسال…") else tr("ورود مهمان"),
+                                    enabled = !guestBusy,
+                                    modifier = Modifier.testTag("account-guest-login-button"),
+                                    onClick = {
+                                        if (!guestBusy) {
+                                            guestBusy = true
+                                            scope.launch {
+                                                message = when (val result = container.auth.guestLogin()) {
+                                                    is AuthResult.Success -> result.message?.let { tr(it) } ?: tr("ورود مهمان موفق بود.")
+                                                    is AuthResult.InvalidCredentials -> tr(result.message)
+                                                    is AuthResult.Error -> tr(result.message)
+                                                    is AuthResult.Unavailable -> tr(result.message)
+                                                }
+                                                guestBusy = false
+                                            }
+                                        }
+                                    },
+                                )
+                            }
                         }
                     }
                     is AuthState.Unavailable -> {

@@ -12,6 +12,10 @@ import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
+import java.net.ConnectException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import javax.net.ssl.SSLHandshakeException
 
 sealed class OskolKhanApiException(message: String, cause: Throwable? = null) : Exception(message, cause) {
     class Network(message: String = "اتصال به سرور اسکول‌خان برقرار نشد یا زمان انتظار تمام شد.", cause: Throwable? = null) :
@@ -37,8 +41,8 @@ data class OskolKhanDeviceInfo(
  * a native local proxy implemented by `libexo.so`, including DoH, routing tables,
  * issued hosts, and an `x-oskol-pt` handshake. Nexa does not integrate that
  * proxy; see `OskolKhanNativeProxy` and analysis/OSKOLKHAN_NATIVE_PROXY.md.
- * Direct access has not been verified against a live server and may require extra
- * server-side authorization.
+ * Direct access was verified for health, PreLoad, catalog, detail, search,
+ * guest auth and images. Playback signing remains unverified.
  */
 class OskolKhanApiClient(
     context: Context,
@@ -113,7 +117,7 @@ class OskolKhanApiClient(
             http.newCall(builder.build()).execute()
         } catch (e: IOException) {
             Log.w(TAG, "request failed stage=transport url=$redactedUrl exception=${e.javaClass.simpleName}: ${safeMessage(e)}", e)
-            throw OskolKhanApiException.Network(cause = e)
+            throw networkException(e)
         } catch (e: IllegalArgumentException) {
             Log.w(TAG, "request failed stage=transport url=$redactedUrl exception=${e.javaClass.simpleName}: ${safeMessage(e)}", e)
             throw OskolKhanApiException.Network("نشانی سرور اسکول‌خان معتبر نیست.", cause = e)
@@ -151,6 +155,26 @@ class OskolKhanApiClient(
             preloadCache = parsed
             parsed
         }
+    }
+
+    private fun networkException(e: IOException): OskolKhanApiException.Network = when (e) {
+        is UnknownHostException -> OskolKhanApiException.Network(
+            "نشانی سرور اسکول‌خان پیدا نشد. نشانی اتصال را در صفحه سرورها بررسی کنید.",
+            e,
+        )
+        is ConnectException -> OskolKhanApiException.Network(
+            "اتصال به سرور اسکول‌خان برقرار نشد. شبکه و نشانی سرور را بررسی کنید.",
+            e,
+        )
+        is SocketTimeoutException -> OskolKhanApiException.Network(
+            "زمان انتظار برای پاسخ سرور اسکول‌خان تمام شد. دوباره تلاش کنید.",
+            e,
+        )
+        is SSLHandshakeException -> OskolKhanApiException.Network(
+            "اتصال امن (HTTPS) به سرور اسکول‌خان برقرار نشد. گواهی TLS سرور معتبر نیست.",
+            e,
+        )
+        else -> OskolKhanApiException.Network(cause = e)
     }
 
     private fun redactedUrl(url: String): String {

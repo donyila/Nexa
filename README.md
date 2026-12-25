@@ -11,7 +11,7 @@ App display name: **Nexa** (applicationId is now `com.nexa.tv`, version 1.4.0 / 
 - OskolKhan analysis and verified API surface: [`analysis/OSKOLKHAN_INTEGRATION.md`](analysis/OSKOLKHAN_INTEGRATION.md).
 - OskolKhan live connectivity report (hosts, StarterOskol, startup sequence, test results, blockers): [`analysis/OSKOLKHAN_LIVE_CONNECTIVITY.md`](analysis/OSKOLKHAN_LIVE_CONNECTIVITY.md).
 - Delfan reference APK (untouched): `original-apk/Delfan.apk`. OskolKhan reference APK (untouched): `original-apk/OskolKhan.apk`.
-- OskolKhan direct API is live-verified at `http://185.229.134.55/` with `Host: instantgame.ir` for health, PreLoad, catalog, detail, search, guest auth and images. Full media files are not returned from outside Iran (trailers only), and playback through the native proxy is not implemented. See the live connectivity report for details.
+- OskolKhan direct API is live-verified at `http://185.229.134.55/` with `Host: instantgame.ir` for health, PreLoad, catalog, detail, search, guest auth and images. The OskolKhan login and account screens include a Guest Login option. Full media files are not returned from this environment (only social YouTube trailer entries), and playback through the native proxy is not implemented. See the live connectivity report for details.
 
 ## v1.4.0 — Nexa multi-server
 

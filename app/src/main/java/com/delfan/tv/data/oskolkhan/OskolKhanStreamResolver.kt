@@ -7,9 +7,9 @@ import com.delfan.tv.domain.repository.StreamSource
  * Resolves media through the verified OskolKhan files endpoint:
  * GET /UserStuff/GetFilesV2/{id} returns protobuf FileV2 entries.
  *
- * Live testing from outside Iran returns only the trailers group (YouTube
- * URLs). Those entries are trailers, not playable media streams, so they are
- * rejected here instead of being passed to Media3 as invalid URLs.
+ * Live testing from outside Iran returns only social trailer entries (FileV2
+ * tag 14 set, YouTube URLs). Those entries are trailers, not playable media
+ * streams, so they are rejected here instead of being passed to Media3.
  */
 class OskolKhanStreamResolver(private val client: OskolKhanApiClient) : StreamResolver {
 
@@ -19,9 +19,9 @@ class OskolKhanStreamResolver(private val client: OskolKhanApiClient) : StreamRe
         preferredStreamId: String?,
     ): Result<StreamSource?> = try {
         val files = client.filesV2(mediaId).allFiles
-        val playable = files.filter { it.urn.isNotBlank() && !OskolKhanProtocol.isExternalHttpUrl(it.urn) }
+        val playable = files.filter { it.urn.isNotBlank() && !it.isTrailer }
         if (playable.isEmpty()) {
-            val hasTrailer = files.any { OskolKhanProtocol.isExternalHttpUrl(it.urn) }
+            val hasTrailer = files.any { it.isTrailer }
             val message = if (hasTrailer) {
                 "سرور اسکول‌خان برای این عنوان فقط تریلر (یوتیوب) برگرداند و لینک پخش کامل در دسترس نیست."
             } else {

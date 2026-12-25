@@ -2,6 +2,8 @@ package com.delfan.tv.server
 
 import android.content.Context
 import com.delfan.tv.data.LocalSettingsRepository
+import com.delfan.tv.data.oskolkhan.OskolKhanApiClient
+import com.delfan.tv.data.oskolkhan.OskolKhanAuthRepository
 import com.delfan.tv.data.remote.SecureSessionStore
 import com.delfan.tv.data.remote.StoredSession
 import com.delfan.tv.domain.repository.AuthResult
@@ -195,6 +197,75 @@ class ServerManagerTest {
             server.enqueue(MockResponse().setResponseCode(200).setBody(""))
             manager.logout(ServerType.OSKOLKHAN)
             assertEquals(AuthState.Guest, manager.oskolKhan.auth.state.value)
+        } finally {
+            server.shutdown()
+        }
+    }
+
+    @Test
+    fun guestSessionPersistsAndRestoresWithoutChangingDelfanSession() = runBlocking {
+        val server = MockWebServer()
+        server.start()
+        try {
+            val delfanStore = SecureSessionStore(context, "delfan_secure_session")
+            val okStore = SecureSessionStore(context, "oskolkhan_secure_session")
+            delfanStore.clear()
+            okStore.clear()
+
+            val okSettings = LocalSettingsRepository(context, ServerManager.PREFS_OSKOLKHAN_SETTINGS)
+            okSettings.setDataMode(com.delfan.tv.domain.repository.DataMode.REMOTE)
+            okSettings.setInsecureLoginAllowed(true)
+            val client = OskolKhanApiClient(
+                context = context,
+                http = OkHttpClient(),
+                baseUrlProvider = { server.url("/").toString() },
+                sessionStore = okStore,
+            )
+            val okAuth = OskolKhanAuthRepository(client, okStore, okSettings)
+
+            // Delfan has its own session; OskolKhan guest login must not touch it.
+            delfanStore.save(StoredSession(userName = "delfan-user", token = "delfan-token"))
+
+            val oAuth = boolField(1, true) +
+                intField(4, 1) +
+                stringField(6, "guest-carry") +
+                stringField(7, "FREE") +
+                stringField(8, "USER")
+            server.enqueue(MockResponse().setResponseCode(200).setBody(Buffer().write(oAuth)))
+
+            assertTrue(okAuth.supportsGuestLogin)
+            val result = okAuth.guestLogin()
+            assertTrue(result is AuthResult.Success)
+            assertEquals("guest-carry", okStore.load()?.token)
+            assertEquals("FREE", okStore.load()?.userName)
+            assertEquals("delfan-token", delfanStore.load()?.token)
+
+            val request = server.takeRequest()
+            assertEquals("POST", request.method)
+            assertEquals("/init/GSTAuth", request.path)
+            assertEquals("_plh=834729", request.body.readUtf8())
+
+            // Simulate an app restart with a new client/repository and the persisted store.
+            val restartedClient = OskolKhanApiClient(
+                context = context,
+                http = OkHttpClient(),
+                baseUrlProvider = { server.url("/").toString() },
+                sessionStore = okStore,
+            )
+            val restartedAuth = OskolKhanAuthRepository(restartedClient, okStore, okSettings)
+            restartedAuth.restore()
+            val restored = restartedAuth.state.value
+            assertTrue(restored is AuthState.Authenticated)
+            assertEquals("FREE", (restored as AuthState.Authenticated).userName)
+            assertEquals("FREE USER", restored.displayName)
+            assertEquals("guest-carry", okStore.load()?.token)
+            assertEquals("delfan-token", delfanStore.load()?.token)
+
+            // OskolKhan logout must not clear the Delfan session.
+            okAuth.logout()
+            assertEquals(AuthState.Guest, okAuth.state.value)
+            assertNull(okStore.load())
+            assertEquals("delfan-token", delfanStore.load()?.token)
         } finally {
             server.shutdown()
         }

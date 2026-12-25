@@ -148,9 +148,9 @@ fun ServersScreen(container: AppContainer) {
         }
 
         Text(
-            text = tr("نشانی سرور اسکول‌خان در برنامه اصلی پشت یک لایه واسط محلی پنهان است؛ در نتیجه برای اتصال واقعی باید نشانی سرور سازگار را خودتان وارد کنید. "),
+            text = tr("نشانی مستقیم اسکول‌خان تأیید شده است. اگر نشانی دیگری دارید، می‌توانید آن را تغییر دهید."),
             style = MaterialTheme.typography.bodyMedium,
-            color = DelfanPalette.Warning,
+            color = DelfanPalette.TextSecondary,
         )
         message?.let {
             Text(text = it, style = MaterialTheme.typography.bodyMedium, color = DelfanPalette.Accent)
