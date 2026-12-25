@@ -33,6 +33,7 @@ class OskolKhanAuthRepository(
     override val state: StateFlow<AuthState> = _state.asStateFlow()
 
     override val supportsGuestLogin: Boolean = true
+    override val supportsGoogleLogin: Boolean = true
 
     private fun baseUrl(): String = client.baseUrl()
 
@@ -46,6 +47,10 @@ class OskolKhanAuthRepository(
     private fun guestInsecureBlockedMessage(): String =
         "سرور اسکول‌خان با HTTP تنظیم شده است و دریافت نشست روی HTTP ناامن است. " +
             "برای فعال‌کردن ورود مهمان، ابتدا ریسک HTTP را تأیید کنید."
+
+    private fun googleInsecureBlockedMessage(): String =
+        "سرور اسکول‌خان با HTTP تنظیم شده است و دریافت نشست روی HTTP ناامن است. " +
+            "برای فعال‌کردن ورود با گوگل، ابتدا ریسک HTTP را تأیید کنید."
 
     private fun persist(oAuth: OkOAuth, fallbackUserName: String) {
         val display = listOf(oAuth.name, oAuth.family)
@@ -127,6 +132,47 @@ class OskolKhanAuthRepository(
             AuthResult.Error(msg)
         } catch (e: Exception) {
             val msg = "ورود مهمان ناموفق بود."
+            _state.value = AuthState.Error(msg)
+            AuthResult.Error(msg)
+        }
+    }
+
+    /**
+     * Official Google login verified in the APK:
+     * POST /init/GCredentialAuth with Token (the Google ID token) and device fields.
+     * The Google ID token is sent once to the verified OskolKhan endpoint and is
+     * never stored. Only the returned OskolKhan session (carry) is saved.
+     */
+    override suspend fun googleLogin(idToken: String): AuthResult {
+        if (settings.dataMode.value == DataMode.SAMPLE) {
+            return AuthResult.Unavailable("در حالت نمونه، ورود به سرور غیرفعال است.")
+        }
+        val token = idToken.trim()
+        if (token.isEmpty()) return AuthResult.Error("توکن ورود گوگل دریافت نشد.")
+        // The Google ID token and the returned session must not travel over HTTP
+        // until the user explicitly accepts the insecure-transport risk.
+        if (!credentialsMayBeSent()) return AuthResult.Error(googleInsecureBlockedMessage())
+        return try {
+            val oAuth = client.credentialAuth(token)
+            if (oAuth.status && oAuth.carry.isNotBlank()) {
+                persist(oAuth, "Google User")
+                _state.value = authenticated(oAuth, "Google User")
+                AuthResult.Success("ورود با گوگل موفق بود.")
+            } else if (oAuth.status) {
+                val msg = "پاسخ ورود سرور اسکول‌خان کامل نیست."
+                _state.value = AuthState.Error(msg)
+                AuthResult.Error(msg)
+            } else {
+                val msg = "سرور اسکول‌خان توکن گوگل را نپذیرفت."
+                _state.value = AuthState.Error(msg)
+                AuthResult.InvalidCredentials(msg)
+            }
+        } catch (e: OskolKhanApiException) {
+            val msg = e.message ?: "ورود با گوگل ناموفق بود."
+            _state.value = AuthState.Error(msg)
+            AuthResult.Error(msg)
+        } catch (e: Exception) {
+            val msg = "ورود با گوگل ناموفق بود."
             _state.value = AuthState.Error(msg)
             AuthResult.Error(msg)
         }

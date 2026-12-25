@@ -30,9 +30,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.delfan.tv.BuildConfig
+import com.delfan.tv.data.oskolkhan.OskolKhanGoogleSignIn
 import com.delfan.tv.domain.repository.AuthRepository
 import com.delfan.tv.domain.repository.AuthResult
 import com.delfan.tv.domain.repository.DataMode
@@ -61,12 +64,18 @@ fun LoginScreen(
     auth: AuthRepository,
     settings: SettingsRepository,
     onBack: () -> Unit,
+    googleTokenProvider: (suspend () -> Result<String>)? = null,
 ) {
     var userName by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
     var activeField by remember { mutableStateOf<LoginField?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var googleBusy by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val requestGoogleToken: suspend () -> Result<String> = googleTokenProvider ?: {
+        OskolKhanGoogleSignIn.requestIdToken(context, BuildConfig.OSKOLKHAN_GOOGLE_WEB_CLIENT_ID)
+    }
     val mode by settings.dataMode.collectAsStateWithLifecycle()
     val insecureAllowed by settings.insecureLoginAllowed.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
@@ -151,6 +160,43 @@ fun LoginScreen(
                     style = MaterialTheme.typography.bodyMedium,
                     color = DelfanPalette.TextSecondary,
                 )
+            }
+            if (auth.supportsGoogleLogin && mode == DataMode.REMOTE) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        TvButton(
+                            text = if (googleBusy) tr("در حال ورود با گوگل…") else tr("ورود با گوگل"),
+                            onClick = {
+                                if (!googleBusy) {
+                                    activeField = null
+                                    if (!insecureAllowed) {
+                                        message = tr("سرور اسکول‌خان با HTTP تنظیم شده است و دریافت نشست روی HTTP ناامن است. برای فعال‌کردن ورود با گوگل، ابتدا ریسک HTTP را تأیید کنید.")
+                                    } else {
+                                        googleBusy = true
+                                        scope.launch {
+                                            val token = requestGoogleToken()
+                                            message = token.fold(
+                                                onSuccess = { value -> auth.googleLogin(value).messageText() },
+                                                onFailure = { error ->
+                                                    tr(error.message ?: "ورود با گوگل ناموفق بود.")
+                                                },
+                                            )
+                                            googleBusy = false
+                                        }
+                                    }
+                                }
+                            },
+                            style = TvButtonStyle.Secondary,
+                            enabled = !googleBusy,
+                            modifier = Modifier.testTag("google-login-button"),
+                        )
+                    }
+                    Text(
+                        text = tr("ورود با گوگل در پنجره رسمی گوگل انجام می‌شود. رمز حساب گوگل هرگز در نکسا وارد یا ذخیره نمی‌شود."),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = DelfanPalette.TextSecondary,
+                    )
+                }
             }
             TvTextField(
                 label = tr("نام کاربری یا شماره موبایل"),

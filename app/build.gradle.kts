@@ -16,6 +16,13 @@ fun buildSecret(envName: String, propertyName: String): String =
 fun quotedBuildValue(value: String): String =
     "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
+// Public OAuth web client ID used by the original OskolKhan app for Google Sign-In.
+// It is not a secret. Override it with the Gradle property oskolkhanGoogleWebClientId
+// when the operator approves a different client. Never put a client secret here.
+val oskolkhanGoogleWebClientId: String =
+    (project.findProperty("oskolkhanGoogleWebClientId") as String?)
+        ?: "853070906281-662g6ir7rfn38p0lddgq22idjn6tuse9.apps.googleusercontent.com"
+
 val tvdbApiKey = buildSecret("TVDB_API_KEY", "tvdbApiKey")
 val tvdbPin = buildSecret("TVDB_PIN", "tvdbPin")
 val tvdbRequire = System.getenv("TVDB_REQUIRE")?.trim() == "1"
@@ -44,13 +51,14 @@ android {
         applicationId = "com.nexa.tv"
         minSdk = 23
         targetSdk = 34
-        versionCode = 22
-        versionName = "1.4.0"
+        versionCode = 23
+        versionName = "1.4.1"
         vectorDrawables { useSupportLibrary = true }
         buildConfigField("String", "DELFAN_BOOTSTRAP_URL", "\"$delfanBootstrapUrl\"")
         buildConfigField("String", "TVDB_API_KEY", quotedBuildValue(tvdbApiKey))
         buildConfigField("String", "TVDB_PIN", quotedBuildValue(tvdbPin))
         buildConfigField("boolean", "TVDB_CONFIGURED", tvdbApiKey.isNotBlank().toString())
+        buildConfigField("String", "OSKOLKHAN_GOOGLE_WEB_CLIENT_ID", quotedBuildValue(oskolkhanGoogleWebClientId))
     }
 
     buildTypes {
@@ -121,6 +129,12 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
     implementation("io.coil-kt:coil-compose:2.7.0")
+
+    // Official Google Sign-In through Android Credential Manager (same flow as the
+    // original OskolKhan app). Credential Manager shows Google's own account UI.
+    implementation("androidx.credentials:credentials:1.6.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.6.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.2.0")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")

@@ -2,7 +2,7 @@
 
 Reference file: `original-apk/OskolKhan.apk` (not modified). Package `com.oskolkhan.app`, version `2.0.46`, versionCode `86`. Tools used: JADX 1.5.1, `aapt2`, APK/ELF inspection, protobuf decoding, and live requests to the verified direct API.
 
-Live results, StarterOskol details, the startup sequence and test evidence are in [`OSKOLKHAN_LIVE_CONNECTIVITY.md`](OSKOLKHAN_LIVE_CONNECTIVITY.md). Native proxy details are in [`OSKOLKHAN_NATIVE_PROXY.md`](OSKOLKHAN_NATIVE_PROXY.md).
+Live results, StarterOskol details, the startup sequence and test evidence are in [`OSKOLKHAN_LIVE_CONNECTIVITY.md`](OSKOLKHAN_LIVE_CONNECTIVITY.md). Native proxy details are in [`OSKOLKHAN_NATIVE_PROXY.md`](OSKOLKHAN_NATIVE_PROXY.md). Google sign-in details are in [`OSKOLKHAN_GOOGLE_AUTH.md`](OSKOLKHAN_GOOGLE_AUTH.md).
 
 ## 1. Reference APK facts (verified)
 
@@ -35,8 +35,8 @@ Direct API base verified live: `http://185.229.134.55/` with `Host: instantgame.
 | GET | `/data/faq` | FAQ protobuf. |
 | POST | `/init/tauth` | `DeviceId`, `DeviceName`, `Model`, `AndroidVersion`, `FCM` |
 | POST | `/init/eauth` | `UserName`, `Password`, `DeviceId`, `DeviceName`, `Model`, `AndroidVersion`, `FCM` |
-| POST | `/init/gauth` | `Token` + device fields |
-| POST | `/init/GCredentialAuth` | `Token` + device fields |
+| POST | `/init/gauth` | `Token` (legacy GoogleSignIn ID token) + device fields |
+| POST | `/init/GCredentialAuth` | `Token` (Credential Manager Google ID token) + device fields; invalid token probe returned 200 with empty body |
 | POST | `/init/GSTAuth` | `_plh=834729`; official guest OAuth. Live: 200, 36 bytes. |
 | POST | `/init/Auth` | `id`, `carry`, `DeviceId` (session refresh) |
 | POST | `/init/logout` | `DeviceId` |
@@ -70,15 +70,16 @@ Direct API base verified live: `http://185.229.134.55/` with `Host: instantgame.
 - `OskolKhanProtocol`: verified base URL `http://185.229.134.55/`, Host header helper, unprefixed direct paths, direct image/backdrop URLs, guest `_plh` constant.
 - `ProtoWire` + `OskolKhanModels`: protobuf reader supporting varint and packed repeated ints; decoders for the messages above.
 - `OskolKhanApiClient`: GET/form POST requests, Host header on the pinned IP, preload cache, OAuth/data/UserStuff/operator calls, `guestAuth()`.
-- `OskolKhanAuthRepository`: independent encrypted session store; `/init/eauth` login; `guestLogin()` via `/init/GSTAuth`; `/init/Auth` refresh; isolated logout. Guest and password login over HTTP require explicit risk acceptance.
-- `LoginScreen` / `AccountScreen`: show a Guest Login option only for the OskolKhan server, plus clear authentication and connection errors.
+- `OskolKhanAuthRepository`: independent encrypted session store; `/init/eauth` login; `guestLogin()` via `/init/GSTAuth`; `googleLogin(idToken)` via `/init/GCredentialAuth`; `/init/Auth` refresh; isolated logout. Guest, Google and password login over HTTP require explicit risk acceptance.
+- `LoginScreen` / `AccountScreen`: show a Guest Login option only for the OskolKhan server, plus clear authentication and connection errors. `LoginScreen` shows **Sign In with Google** when `auth.supportsGoogleLogin` is true.
+- `OskolKhanGoogleSignIn`: official Android Credential Manager `GetGoogleIdOption` flow with the public `default_web_client_id` from the original APK (`853070906281-...`). It opens Google's own account UI and never collects a Google password. The Google ID token is sent once to `/init/GCredentialAuth` and is not stored or logged.
 - `OskolKhanRepository`: home rows (notice sections filtered), movies/series, get-more pagination, search, details, seasons/episodes/streams, related titles, cast and people. External trailer URLs are kept as `trailerUrl`, not as playable streams.
 - `OskolKhanStreamResolver`: uses `/UserStuff/GetFilesV2/{id}`; rejects social (`Social=1`) and external YouTube/trailer entries and reports when no playable stream exists.
 - Honest unsupported results: collections, favourites mutation/local sync, and genre pages that need unverified ids return empty/failure rather than fake data.
 
 ## 3. Assumptions and unverified behavior
 
-1. **Direct HTTP** is verified for the endpoints listed in section 1.2. The native proxy is not required for catalog, search, guest auth or images.
+1. **Direct HTTP** is verified for the endpoints listed in section 1.2. The native proxy is not required for catalog, search, guest auth or images. Google login requires the `com.nexa.tv` package and APK signing SHA-1 to be registered for the OAuth web client ID in the Google console; this cannot be set from source code. See `OSKOLKHAN_GOOGLE_AUTH.md`.
 2. **`x-oskol-pt` is not sent.** It is a local-proxy random token, not part of the verified direct API requests. Nexa does not fabricate it.
 3. **Session semantics**: subsequent data calls appear to use the stored `carry` token/server-side session. No Java code sends `carry` as an Authorization header; OAuth `carry` is passed in form fields for specific auth/user endpoints. Guest token did not change `GetFilesV2` results.
 4. **Subscription/access rules**: `Vip`, `VipLevel` and `plan` are decoded and displayed as account status. Paid-session playback and error codes are unverified.
@@ -87,7 +88,8 @@ Direct API base verified live: `http://185.229.134.55/` with `Host: instantgame.
 7. **Subtitles**: `GetTracks` is decoded; `/r/` and `/srt/` return nginx 504, so subtitle wiring is not implemented.
 8. **Guest UI**: Guest Login buttons are implemented in `LoginScreen` and `AccountScreen` and covered by UI and persistence tests. Guest and password login over HTTP require explicit risk acceptance.
 9. **StarterOskol**: public file format decoded (`XOR 0x33` → Zstandard → `PModel.interfacess`). It is not loaded by Nexa; the direct API path does not need it.
-10. **Transport security**: HTTPS on the pinned IP uses an expired `instantgame.ir` certificate. Nexa does not disable TLS validation. The default remains pinned HTTP with explicit risk gating for login/guest login; a valid certificate on a resolvable domain is required for secure transport.
+10. **Transport security**: HTTPS on the pinned IP uses an expired `instantgame.ir` certificate. Nexa does not disable TLS validation. The default remains pinned HTTP with explicit risk gating for login/guest/Google login; a valid certificate on a resolvable domain is required for secure transport.
+11. **Google session and playback**: the Java layer of the APK adds no token header to `GetFilesV2`/`GetFilesV1`; session handling may rely on the server or the native proxy. Google-authenticated `GetFilesV2`/`GetFilesV1` results and playback are unverified until tested on a real device with the dedicated account. The APK has `SetBirth`/`GetContentTypes`/`SetContentTypes` follow-up endpoints for new accounts; Nexa does not invent these values.
 
 ## 4. Remaining blockers
 

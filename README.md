@@ -5,13 +5,22 @@
 - **Delfan** — the existing Delfan API integration, preserved with the original SharedPreferences and encrypted session files so existing installs keep their settings and account.
 - **OskolKhan** — an adapter built from the verified endpoints, protobuf models and URL conventions of `original-apk/OskolKhan.apk`.
 
-App display name: **Nexa** (applicationId is now `com.nexa.tv`, version 1.4.0 / versionCode 22). The Kotlin source namespace remains `com.delfan.tv` to avoid a risky source migration. Nexa installs as a separate Android app and does not update or replace a Delfan install; the original Delfan app `com.delfan.madp` remains separately identifiable.
+App display name: **Nexa** (applicationId is now `com.nexa.tv`, version 1.4.1 / versionCode 23). The Kotlin source namespace remains `com.delfan.tv` to avoid a risky source migration. Nexa installs as a separate Android app and does not update or replace a Delfan install; the original Delfan app `com.delfan.madp` remains separately identifiable.
 
 - Multi-server architecture and UI: `Servers` rail item (سرورها) and Settings → سرور فعال → مدیریت سرورها. Each server has its own settings, encrypted session, catalogue, stream resolver and URL configuration; logging out of one does not affect the other.
 - OskolKhan analysis and verified API surface: [`analysis/OSKOLKHAN_INTEGRATION.md`](analysis/OSKOLKHAN_INTEGRATION.md).
 - OskolKhan live connectivity report (hosts, StarterOskol, startup sequence, test results, blockers): [`analysis/OSKOLKHAN_LIVE_CONNECTIVITY.md`](analysis/OSKOLKHAN_LIVE_CONNECTIVITY.md).
+- OskolKhan Google authentication report (observed original flow, required Google configuration, Nexa implementation, device checklist): [`analysis/OSKOLKHAN_GOOGLE_AUTH.md`](analysis/OSKOLKHAN_GOOGLE_AUTH.md).
 - Delfan reference APK (untouched): `original-apk/Delfan.apk`. OskolKhan reference APK (untouched): `original-apk/OskolKhan.apk`.
-- OskolKhan direct API is live-verified at `http://185.229.134.55/` with `Host: instantgame.ir` for health, PreLoad, catalog, detail, search, guest auth and images. The OskolKhan login and account screens include a Guest Login option. Full media files are not returned from this environment (only social YouTube trailer entries), and playback through the native proxy is not implemented. See the live connectivity report for details.
+- OskolKhan direct API is live-verified at `http://185.229.134.55/` with `Host: instantgame.ir` for health, PreLoad, catalog, detail, search, guest auth and images. The OskolKhan login screen includes Guest Login and Google Sign-In. Google Sign-In uses the official Credential Manager flow and exchanges the Google ID token only at `/init/GCredentialAuth`; it needs the `com.nexa.tv` package and APK signing fingerprint registered for the OAuth web client ID in the Google console (see the Google authentication report). Full media files are not returned from this environment (only social YouTube trailer entries), and playback through the native proxy is not implemented. Real-device Google login and playback are not yet verified. See the live connectivity report for details.
+
+## v1.4.1 — OskolKhan Google Sign-In
+
+- New: **Sign In with Google** on the OskolKhan login screen. It uses Android Credential Manager and Google's own account UI. Nexa never collects or stores a Google password.
+- New: Google ID token exchange through the verified `POST /init/GCredentialAuth` protocol. Only the returned OskolKhan session (`carry`) is stored, in the isolated encrypted `oskolkhan_secure_session` store; the Google ID token is not stored and is never logged.
+- Google sign-in is blocked over plain HTTP until the user accepts the risk; it does not change guest login or Delfan.
+- Configuration: the public web client ID from the original APK is used by default and can be overridden with the `oskolkhanGoogleWebClientId` Gradle property. The `com.nexa.tv` package and APK signing SHA-1 must be registered for that client in the Google console. See [`analysis/OSKOLKHAN_GOOGLE_AUTH.md`](analysis/OSKOLKHAN_GOOGLE_AUTH.md).
+- Tests added: `OskolKhanGoogleAuthTest` (5) and `GoogleLoginUiTest` (3); focused suite 51 tests, 0 failures. Version bumped to 1.4.1 (23).
 
 ## v1.4.0 — Nexa multi-server
 

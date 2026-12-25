@@ -458,5 +458,21 @@ object UiText {
         "زمان انتظار برای پاسخ سرور اسکول‌خان تمام شد. دوباره تلاش کنید." to "The OskolKhan server response timed out. Try again.",
         "اتصال امن (HTTPS) به سرور اسکول‌خان برقرار نشد. گواهی TLS سرور معتبر نیست." to "Could not make a secure (HTTPS) connection to the OskolKhan server. The server TLS certificate is not valid.",
         "سرور اسکول‌خان برای این عنوان فقط تریلر (یوتیوب) برگرداند و لینک پخش کامل در دسترس نیست." to "The OskolKhan server returned only YouTube trailers for this title, and no full playback link is available.",
+
+        // Google Sign-In (OskolKhan)
+        "ورود با گوگل" to "Sign In with Google",
+        "در حال ورود با گوگل…" to "Signing in with Google…",
+        "ورود با گوگل برای این سرور پشتیبانی نمی‌شود." to "Google sign-in is not supported for this server.",
+        "ورود با گوگل در پنجره رسمی گوگل انجام می‌شود. رمز حساب گوگل هرگز در نکسا وارد یا ذخیره نمی‌شود." to "Google sign-in opens the official Google window. Your Google password is never entered or stored in Nexa.",
+        "ورود با گوگل موفق بود." to "Google sign-in succeeded.",
+        "ورود با گوگل لغو شد." to "Google sign-in was cancelled.",
+        "ورود با گوگل روی این دستگاه در دسترس نیست. سرویس‌های Google Play را بررسی کنید." to "Google sign-in is not available on this device. Check Google Play services.",
+        "ورود با گوگل برای این نسخه تنظیم نشده است. شناسه مشتری و اثر انگشت برنامه باید در کنسول Google ثبت شود." to "Google sign-in is not configured for this build. The client ID and app signing fingerprint must be registered in the Google console.",
+        "حساب گوگلی روی این دستگاه پیدا نشد. حساب گوگل را در دستگاه اضافه کنید و دوباره تلاش کنید." to "No Google account was found on this device. Add a Google account on the device and try again.",
+        "ورود با گوگل ناموفق بود." to "Google sign-in failed.",
+        "پاسخ ورود گوگل معتبر نیست." to "The Google sign-in response is not valid.",
+        "سرور اسکول‌خان توکن گوگل را نپذیرفت." to "The OskolKhan server did not accept the Google token.",
+        "توکن ورود گوگل دریافت نشد." to "No Google sign-in token was received.",
+        "سرور اسکول‌خان با HTTP تنظیم شده است و دریافت نشست روی HTTP ناامن است. برای فعال‌کردن ورود با گوگل، ابتدا ریسک HTTP را تأیید کنید." to "The OskolKhan server is configured with HTTP, and receiving a session over HTTP is unsafe. To enable Google sign-in, first accept the HTTP risk.",
     )
 }

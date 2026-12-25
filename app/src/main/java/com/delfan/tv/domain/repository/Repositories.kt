@@ -128,9 +128,17 @@ interface AuthRepository {
     val state: StateFlow<AuthState>
     /** True when this server offers the public guest login flow. */
     val supportsGuestLogin: Boolean get() = false
+    /** True when this server offers Google Sign-In with a Google ID token. */
+    val supportsGoogleLogin: Boolean get() = false
     suspend fun login(userName: String, password: String): AuthResult
     suspend fun guestLogin(): AuthResult =
         AuthResult.Unavailable("ورود مهمان برای این سرور پشتیبانی نمی‌شود.")
+    /**
+     * Exchanges a Google ID token, obtained from Google's own sign-in UI, for an
+     * OskolKhan session. The token is never stored by Nexa.
+     */
+    suspend fun googleLogin(idToken: String): AuthResult =
+        AuthResult.Unavailable("ورود با گوگل برای این سرور پشتیبانی نمی‌شود.")
     suspend fun register(userName: String, password: String): AuthResult
     suspend fun refresh(): AuthResult
     fun logout()

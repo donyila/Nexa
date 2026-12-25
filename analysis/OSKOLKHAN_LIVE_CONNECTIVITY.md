@@ -269,6 +269,7 @@ Not performed with real media. The API did not return a playable media URL from 
 
 ## 10. Required input to close the remaining gaps
 
+- The dedicated test Google account used through Google's sign-in UI on a real Android TV device, plus registration of the `com.nexa.tv` package and APK signing SHA-1 for the OAuth web client ID (see `OSKOLKHAN_GOOGLE_AUTH.md`).
 - An authorized OskolKhan test session used in an allowed region (never committed) to verify real `GetFilesV2` responses and playback.
 - Or public technical documentation/permission for the native issued-host and `spike` protocol.
 - A working subtitle endpoint or a sample title that returns tracks.
@@ -337,3 +338,41 @@ Decompiled `rb.java` shows the playback URL construction:
 - Android system TLS validation rejects the expired certificate. Nexa does not disable TLS validation or pin the expired certificate. HTTPS can be used when the user configures a valid HTTPS address; the auth repository already allows HTTPS without the HTTP risk flag.
 - Mitigation in Nexa: password login, session refresh and guest login are blocked over HTTP until the user explicitly accepts the risk. Guest login now follows this rule. URLs are redacted in logs; passwords and tokens are never logged. The guest session is stored in encrypted storage (`SecureSessionStore` / `EncryptedSharedPreferences`, with memory-only fallback if encryption is unavailable).
 - Required from the operator for secure transport: a valid certificate on a resolvable domain (or a valid certificate for the IP). The expired certificate on the pinned IP is not safe to use.
+
+## 12. Follow-up: Google Sign-In flow (2026-12-25)
+
+### 12.1 Original APK flow
+
+- `AuthActivity` creates `GetGoogleIdOption` with `setFilterByAuthorizedAccounts(false)`, `setServerClientId(default_web_client_id)` and `setAutoSelectEnabled(false)`; `default_web_client_id` is public (`853070906281-662g6ir7rfn38p0lddgq22idjn6tuse9.apps.googleusercontent.com`).
+- Credential Manager returns a Google ID token. `AuthActivity.l(mo2)` accepts only `GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL`, parses the token, and calls `q(token)`.
+- `q(token)` calls `POST /init/GCredentialAuth` with form fields `Token`, `DeviceId`, `DeviceName`, `Model`, `AndroidVersion`, `FCM` (`dk.d`). The legacy GoogleSignIn path calls `POST /init/gauth` with the same fields (`dk.g`).
+- Both return protobuf `OAuth`. The returned `carry` is the OskolKhan session. `AuthActivity.j()` stores the OAuth in ObjectBox key `AuthInfo` and passes id/contentType/plan/VIP to the native proxy. The Google ID token itself is not stored.
+- New accounts can get `birth=false` or `contentType=0`; the APK has `SetBirth`, `GetContentTypes` and `SetContentTypes` endpoints for those steps. Nexa does not invent these values.
+- Full report: `OSKOLKHAN_GOOGLE_AUTH.md`.
+
+### 12.2 Live probes
+
+The pinned direct API was probed with invalid Google tokens (no real account used):
+
+- `POST /init/GCredentialAuth` with `Token=not-a-real-google-token` and device fields → HTTP 200, empty body.
+- `POST /init/gauth` with the same invalid token → HTTP 200, empty body.
+- `POST /init/Auth` with guest `id=1`, `carry=HA0YDR0=` and a test `DeviceId` → HTTP 200, OAuth protobuf with guest profile fields and `Vip=1`, `VipLevel=1` in that response.
+- Sending guest `carry`, `id`, `token` or `Authorization` in headers or query to `GetFilesV2` did not change the 2,891-byte trailer-only response.
+
+No real Google token was obtained. No authenticated content or playback is claimed.
+
+### 12.3 Nexa implementation and tests
+
+- Added official Credential Manager Google Sign-In in `LoginScreen` for OskolKhan (`google-login-button`). It opens Google's own account UI and never collects a Google password.
+- `OskolKhanAuthRepository.googleLogin(idToken)` sends `POST /init/GCredentialAuth` only after the HTTP risk flag is accepted; it stores only the returned OskolKhan OAuth session in `oskolkhan_secure_session`. The Google ID token is not stored or logged.
+- Dependencies added: `androidx.credentials:credentials:1.6.0`, `androidx.credentials:credentials-play-services-auth:1.6.0`, `googleid:1.2.0` (minSdk 23 compatible).
+- Focused tests: **51 tests, 0 failures, 0 errors**. New tests: `OskolKhanGoogleAuthTest` (5) and `GoogleLoginUiTest` (3). Guest and Delfan tests still pass.
+- Required Google console setup: Android OAuth client for package `com.nexa.tv` with the APK signing SHA-1 under the project that owns the web client ID. Debug APK built here: SHA-1 `F5:ED:CE:1D:67:D3:C3:09:15:A8:F8:7A:AC:5B:F2:72:6F:FD:B6:7F`. Local rebuilds use a different debug key. Details in `OSKOLKHAN_GOOGLE_AUTH.md`.
+
+### 12.4 Still unverified
+
+- Whether Google Play services accepts the `com.nexa.tv` registration and returns a Google ID token on the Android TV device.
+- Whether `/init/GCredentialAuth` accepts the token for the dedicated account and what `birth`/`contentType`/VIP values it returns.
+- Whether Google login changes `GetFilesV1`/`GetFilesV2` from trailer-only to full media entries. This must be tested on the real device.
+- How the session is attached to `GetFilesV2` (no token header exists in the APK Java layer).
+- Playback URL resolution, native `spike`/issued-host metadata and Media3 playback.
