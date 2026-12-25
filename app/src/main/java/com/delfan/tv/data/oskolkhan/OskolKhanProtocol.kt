@@ -1,41 +1,57 @@
 package com.delfan.tv.data.oskolkhan
 
 /**
- * Verified OskolKhan protocol details extracted from the reference APK.
+ * Verified OskolKhan protocol details extracted from the reference APK and
+ * tested against the live upstream service.
  *
  * Verified:
- * - Retrofit paths under /Ca8d5/..., GET or form-urlencoded POST (see [OskolKhanApiClient]).
- * - The reference app points Retrofit at a local native proxy (http://127.0.0.1:<port>/)
- *   and image/media URLs at http://127.0.0.1:<port>/Ca8dA/... .
- * - The native proxy is implemented in `libexo.so` and uses DoH, routing tables,
- *   issued hosts, and an `x-oskol-pt` handshake. See analysis/OSKOLKHAN_NATIVE_PROXY.md.
- * - Nexa does not integrate that native proxy. Direct HTTP is used instead.
- *
- * Assumption (configurable by the user):
- * - The cleartext network security config of the APK allows instantgame.ir, so it is
- *   used as the default upstream base URL. This was NOT confirmed with a live server.
+ * - The public StarterOskol file maps `api.nixgame.ir` to 185.229.134.55.
+ * - `http://185.229.134.55/` with `Host: instantgame.ir` serves the upstream
+ *   API over cleartext HTTP (the APK network config allows cleartext for
+ *   instantgame.ir). `/test/hi` returns `true`.
+ * - Retrofit paths in the APK start with `/Ca8d5/...`; the native proxy strips
+ *   that prefix before forwarding. The upstream paths therefore do NOT contain
+ *   `/Ca8d5` (e.g. `/init/PreLoad`, `/data/home/1`).
+ * - Image paths from `GenericTitle.img` (e.g. `/titles/J/JOa6z0`) resolve as
+ *   `/images300{titles path}.jpg` and `/images1500{titles path}_bg.jpg`.
+ * - Guest auth is POST `/init/GSTAuth` with `_plh=834729` (public app constant).
+ * - Media playback through the native proxy signs issued hosts with `spike`
+ *   and uses the `/Ca8dA` local prefix; direct playback was not verified.
  */
 object OskolKhanProtocol {
-    const val DEFAULT_BASE_URL = "http://instantgame.ir/"
+    /** Pinned upstream IPv4 from the public StarterOskol file. */
+    const val PINNED_API_IP = "185.229.134.55"
+
+    /** Cleartext upstream host accepted by the API on the pinned IP. */
+    const val UPSTREAM_HOST = "instantgame.ir"
+
+    /** Verified default direct upstream base URL. */
+    const val DEFAULT_BASE_URL = "http://$PINNED_API_IP/"
+
+    /** Public constant used by the APK for guest auth and GetMore. */
     const val PLH = "834729"
 
-    const val PATH_PRELOAD = "/Ca8d5/init/PreLoad"
-    const val PATH_TAUTH = "/Ca8d5/init/tauth"
-    const val PATH_EAUTH = "/Ca8d5/init/eauth"
-    const val PATH_GAUTH = "/Ca8d5/init/gauth"
-    const val PATH_GCRE_AUTH = "/Ca8d5/init/GCredentialAuth"
-    const val PATH_AUTH = "/Ca8d5/init/Auth"
-    const val PATH_LOGOUT = "/Ca8d5/init/logout"
-    const val PATH_HOME = "/Ca8d5/data/home/"
-    const val PATH_ITEM = "/Ca8d5/data/item/"
-    const val PATH_ITEM_DETAIL = "/Ca8d5/data/itemdetail/"
-    const val PATH_GET_MORE = "/Ca8d5/data/getmore/"
-    const val PATH_SEARCH = "/Ca8d5/operator/Search"
-    const val PATH_FILES_V2 = "/Ca8d5/UserStuff/GetFilesV2/"
-    const val PATH_TRACKS = "/Ca8d5/UserStuff/GetTracks/"
-    const val PATH_WATCH = "/Ca8d5/operator/watch"
-    const val PATH_LIKE = "/Ca8d5/operator/like"
-    const val PATH_SRT = "/Ca8d5/srt/"
+    // Upstream paths (without the native proxy's /Ca8d5 prefix).
+    const val PROXY_API_PREFIX = "/Ca8d5"
+    const val PATH_TEST_HI = "/test/hi"
+    const val PATH_PRELOAD = "/init/PreLoad"
+    const val PATH_TAUTH = "/init/tauth"
+    const val PATH_EAUTH = "/init/eauth"
+    const val PATH_GAUTH = "/init/gauth"
+    const val PATH_GCRE_AUTH = "/init/GCredentialAuth"
+    const val PATH_GST_AUTH = "/init/GSTAuth"
+    const val PATH_AUTH = "/init/Auth"
+    const val PATH_LOGOUT = "/init/logout"
+    const val PATH_HOME = "/data/home/"
+    const val PATH_ITEM = "/data/item/"
+    const val PATH_ITEM_DETAIL = "/data/itemdetail/"
+    const val PATH_GET_MORE = "/data/getmore/"
+    const val PATH_SEARCH = "/operator/Search"
+    const val PATH_FILES_V2 = "/UserStuff/GetFilesV2/"
+    const val PATH_TRACKS = "/UserStuff/GetTracks/"
+    const val PATH_WATCH = "/operator/watch"
+    const val PATH_LIKE = "/operator/like"
+    const val PATH_SRT = "/srt/"
 
     /** Image and media proxy prefix verified from the reference APK. */
     const val MEDIA_PREFIX = "/Ca8dA"
@@ -57,21 +73,43 @@ object OskolKhanProtocol {
         return base.trimEnd('/') + "/" + path.trimStart('/')
     }
 
+    /**
+     * The pinned IP needs an explicit Host header. Domain-based base URLs use
+     * OkHttp's normal Host header.
+     */
+    fun hostHeaderFor(baseUrl: String): String? {
+        val base = normalizeBaseUrl(baseUrl) ?: return null
+        val host = base.substringAfter("://").substringBefore('/').substringBefore(':')
+        return if (host == PINNED_API_IP) UPSTREAM_HOST else null
+    }
+
+    fun isExternalHttpUrl(value: String?): Boolean {
+        val clean = value?.trim().orEmpty()
+        return clean.startsWith("http://", ignoreCase = true) ||
+            clean.startsWith("https://", ignoreCase = true)
+    }
+
     fun posterUrl(baseUrl: String, img: String?): String? {
         val id = img?.trim().orEmpty()
         if (id.isEmpty()) return null
-        if (id.startsWith("http://", ignoreCase = true) || id.startsWith("https://", ignoreCase = true)) return id
-        return apiUrl(baseUrl, "$MEDIA_PREFIX/images300/${id.trimStart('/')}.jpg")
+        if (isExternalHttpUrl(id)) return id
+        val clean = id.trimStart('/').removeSuffix(".jpg")
+        return apiUrl(baseUrl, "images300/$clean.jpg")
     }
 
     fun backdropUrl(baseUrl: String, img: String?): String? {
         val id = img?.trim().orEmpty()
         if (id.isEmpty()) return null
-        if (id.startsWith("http://", ignoreCase = true) || id.startsWith("https://", ignoreCase = true)) return id
-        return apiUrl(baseUrl, "$MEDIA_PREFIX/images1500/${id.trimStart('/')}_bg.jpg")
+        if (isExternalHttpUrl(id)) return id
+        val clean = id.trimStart('/').removeSuffix("_bg.jpg").removeSuffix(".jpg")
+        return apiUrl(baseUrl, "images1500/${clean}_bg.jpg")
     }
 
-    /** Reference App: stream URL = base + "/" + file.urn (or vurn). */
+    /**
+     * Direct media path helper. The reference app builds signed issued-host URLs
+     * through the native proxy for playback; direct base + urn is kept for
+     * relative stream URNs reported by the API.
+     */
     fun mediaUrl(baseUrl: String, urn: String): String {
         val base = normalizeBaseUrl(baseUrl) ?: DEFAULT_BASE_URL
         val clean = urn.trim().trimStart('/')

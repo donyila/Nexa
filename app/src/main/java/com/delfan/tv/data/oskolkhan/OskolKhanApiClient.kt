@@ -100,6 +100,7 @@ class OskolKhanApiClient(
             .url(url)
             .header("Accept", "application/x-protobuf, application/octet-stream")
             .header("Accept-Language", "fa")
+        OskolKhanProtocol.hostHeaderFor(baseUrl())?.let { builder.header("Host", it) }
         if (form != null) {
             val body = FormBody.Builder().apply {
                 form.forEach { (k, v) -> add(k, v) }
@@ -197,6 +198,11 @@ class OskolKhanApiClient(
 
     suspend fun tauth(): OkOAuth = withContext(Dispatchers.IO) {
         parseOAuth(request(OskolKhanProtocol.PATH_TAUTH, deviceFields()))
+    }
+
+    /** Official guest login used by the APK's guest button. */
+    suspend fun guestAuth(): OkOAuth = withContext(Dispatchers.IO) {
+        parseOAuth(request(OskolKhanProtocol.PATH_GST_AUTH, listOf("_plh" to OskolKhanProtocol.PLH)))
     }
 
     suspend fun eauth(userName: String, password: String): OkOAuth = withContext(Dispatchers.IO) {

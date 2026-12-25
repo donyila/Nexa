@@ -1,10 +1,12 @@
 # OskolKhan native proxy investigation
 
-Date: 2026-12-23. Phase 2 deep investigation.
+Date: 2026-12-23. Phase 2 deep investigation. Updated 2026-12-25 with live API findings.
+
+> Update: the direct upstream API is reachable at `http://185.229.134.55/` with `Host: instantgame.ir`. The native proxy findings below remain valid for the original app, but Nexa now uses the direct API for catalog, search, guest auth and images. See `analysis/OSKOLKHAN_LIVE_CONNECTIVITY.md` for live evidence and remaining playback blockers.
 
 ## Scope and method
 
-This report is based on static analysis only. The reference APK was not executed, no live OskolKhan server was contacted, and no credentials were used.
+This report is based on static analysis of the APK and live requests to the verified direct API. No user credentials were used.
 
 Reference file: `original-apk/OskolKhan.apk` (not modified).
 
@@ -148,16 +150,16 @@ Result: `TVDB_API_KEY=local-build-verification-placeholder ./gradlew assembleDeb
 
 ## 7. Remaining blockers to real OskolKhan connectivity
 
-1. The original app's native proxy is not reproduced. Direct HTTP to a user-configured host may be rejected or may require extra headers, cookies, or routing data.
-2. The real upstream host is still an inference. `instantgame.ir` comes from the APK cleartext network security configuration and allowed-host list, not from a verified live response.
-3. Authentication, subscription checks, and access restrictions are implemented only from static protobuf definitions. Live behavior is unverified.
-4. `PreLoad.Envs` and `PreLoad.ns` are dynamic server values. Their live content is unknown.
-5. Stream URLs are built from protobuf fields, but redirect, range request, and subtitle behavior are unverified.
-6. No real OskolKhan account or authorized endpoint is available in this environment.
-7. The native proxy's `x-oskol-pt` handshake is intentionally not fabricated. If the server requires it, direct mode will fail.
+1. The original app's native proxy is not reproduced. Direct HTTP works for catalog, search, guest auth and images, but full playback URL signing (`spike`, issued hosts) is not implemented.
+2. The upstream host is verified live: `185.229.134.55` with `Host: instantgame.ir`. Public DNS for `instantgame.ir` is NXDOMAIN.
+3. Guest auth, catalog, detail, search and images are live-verified. Authorized paid-session behavior is unverified because no account is available.
+4. `PreLoad.Envs` and `PreLoad.ns` are live-observed and decoded, but their native initialization path is not reproduced.
+5. `GetFilesV2` returns only YouTube trailers outside Iran for tested titles. Real stream files, range requests and playback behavior are unverified.
+6. Subtitle endpoints `/r/` and `/srt/` returned HTTP 504.
+7. The native proxy's `x-oskol-pt` handshake is intentionally not fabricated. Direct mode does not need it for the verified endpoints.
 
 ## Verification status
 
 - Static APK findings: completed.
-- Mock-server tests: completed for protobuf parsing, repository behavior, server switching, and proxy helper behavior.
-- Real-server verification: not performed.
+- Mock-server tests: completed for protobuf parsing, repository behavior, server switching, guest auth and proxy helper behavior.
+- Real-server verification: completed for health, PreLoad, FAQ, home, item, itemdetail, search, getmore, guest auth and images. Full playback not verified.

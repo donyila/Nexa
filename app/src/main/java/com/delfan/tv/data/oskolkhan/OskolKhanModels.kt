@@ -134,8 +134,8 @@ data class OkTitle(
                     3 -> titles.add(r.readString())
                     4 -> out = out.copy(year = r.readInt())
                     5 -> out = out.copy(contentType = r.readInt())
-                    6 -> genres.add(r.readInt())
-                    7 -> countries.add(r.readInt())
+                    6 -> r.forEachInt { genres.add(it) }
+                    7 -> r.forEachInt { countries.add(it) }
                     8 -> out = out.copy(rank = r.readFloat())
                     9 -> out = out.copy(votes = r.readInt())
                     10 -> out = out.copy(img = r.readString())
@@ -288,9 +288,9 @@ data class OkDetail(
             val networks = mutableListOf<OkNamed>()
             protoFields(bytes) { tag, r ->
                 when (tag) {
-                    1 -> countries.add(r.readInt())
-                    2 -> languages.add(r.readInt())
-                    3 -> genres.add(r.readInt())
+                    1 -> r.forEachInt { countries.add(it) }
+                    2 -> r.forEachInt { languages.add(it) }
+                    3 -> r.forEachInt { genres.add(it) }
                     5 -> out = out.copy(runtime = r.readInt())
                     6 -> networks.add(OkNamed.decode(r.readBytes()))
                     7 -> out = out.copy(airDay = r.readInt())

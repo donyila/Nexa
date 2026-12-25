@@ -36,6 +36,33 @@ internal class ProtoReader(private val data: ByteArray) {
 
     fun readInt(): Int = readVarint().toInt()
 
+    /**
+     * Reads a repeated int32 field encoded either unpacked (wire type 0) or
+     * packed (wire type 2), as produced by the live OskolKhan server.
+     */
+    fun forEachInt(onValue: (Int) -> Unit) {
+        if (lastWireType == 0) {
+            onValue(readVarint().toInt())
+            return
+        }
+        if (lastWireType != 2) throw IllegalArgumentException("Unsupported repeated int wire type $lastWireType")
+        val packed = readLengthDelimited()
+        var index = 0
+        while (index < packed.size) {
+            var result = 0
+            var shift = 0
+            while (true) {
+                if (index >= packed.size) throw IllegalArgumentException("Truncated packed varint")
+                val b = packed[index++].toInt() and 0xFF
+                result = result or ((b and 0x7F) shl shift)
+                if (b and 0x80 == 0) break
+                shift += 7
+                if (shift >= 35) throw IllegalArgumentException("Packed varint is too long")
+            }
+            onValue(result)
+        }
+    }
+
     fun readBool(): Boolean = readVarint() != 0L
 
     fun readString(): String = String(readLengthDelimited(), Charsets.UTF_8)

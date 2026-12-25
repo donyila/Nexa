@@ -90,6 +90,36 @@ class OskolKhanAuthRepository(
         }
     }
 
+    /**
+     * Official guest login (POST /init/GSTAuth with the public `_plh` constant).
+     * Guest sessions do not use a password and are stored like normal sessions.
+     */
+    suspend fun guestLogin(): AuthResult {
+        if (settings.dataMode.value == DataMode.SAMPLE) {
+            return AuthResult.Unavailable("در حالت نمونه، ورود به سرور غیرفعال است.")
+        }
+        return try {
+            val oAuth = client.guestAuth()
+            if (oAuth.status && oAuth.carry.isNotBlank()) {
+                persist(oAuth, "مهمان")
+                _state.value = authenticated(oAuth, "مهمان")
+                AuthResult.Success("ورود مهمان موفق بود.")
+            } else {
+                val msg = "ورود مهمان از سوی سرور اسکول‌خان پذیرفته نشد."
+                _state.value = AuthState.Error(msg)
+                AuthResult.Error(msg)
+            }
+        } catch (e: OskolKhanApiException) {
+            val msg = e.message ?: "ورود مهمان ناموفق بود."
+            _state.value = AuthState.Error(msg)
+            AuthResult.Error(msg)
+        } catch (e: Exception) {
+            val msg = "ورود مهمان ناموفق بود."
+            _state.value = AuthState.Error(msg)
+            AuthResult.Error(msg)
+        }
+    }
+
     override suspend fun login(userName: String, password: String): AuthResult {
         if (settings.dataMode.value == DataMode.SAMPLE) {
             return AuthResult.Unavailable("در حالت نمونه، ورود به سرور غیرفعال است.")

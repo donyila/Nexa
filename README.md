@@ -8,9 +8,10 @@
 App display name: **Nexa** (applicationId is now `com.nexa.tv`, version 1.4.0 / versionCode 22). The Kotlin source namespace remains `com.delfan.tv` to avoid a risky source migration. Nexa installs as a separate Android app and does not update or replace a Delfan install; the original Delfan app `com.delfan.madp` remains separately identifiable.
 
 - Multi-server architecture and UI: `Servers` rail item (سرورها) and Settings → سرور فعال → مدیریت سرورها. Each server has its own settings, encrypted session, catalogue, stream resolver and URL configuration; logging out of one does not affect the other.
-- OskolKhan analysis, verified API surface, assumptions and blockers: [`analysis/OSKOLKHAN_INTEGRATION.md`](analysis/OSKOLKHAN_INTEGRATION.md).
+- OskolKhan analysis and verified API surface: [`analysis/OSKOLKHAN_INTEGRATION.md`](analysis/OSKOLKHAN_INTEGRATION.md).
+- OskolKhan live connectivity report (hosts, StarterOskol, startup sequence, test results, blockers): [`analysis/OSKOLKHAN_LIVE_CONNECTIVITY.md`](analysis/OSKOLKHAN_LIVE_CONNECTIVITY.md).
 - Delfan reference APK (untouched): `original-apk/Delfan.apk`. OskolKhan reference APK (untouched): `original-apk/OskolKhan.apk`.
-- OskolKhan live server compatibility is **not verified** because the reference app hides its upstream behind an obfuscated native local proxy; enter a compatible server address in the Servers screen. Delfan remains fully available and unchanged in behavior.
+- OskolKhan direct API is live-verified at `http://185.229.134.55/` with `Host: instantgame.ir` for health, PreLoad, catalog, detail, search, guest auth and images. Full media files are not returned from outside Iran (trailers only), and playback through the native proxy is not implemented. See the live connectivity report for details.
 
 ## v1.4.0 — Nexa multi-server
 

@@ -44,32 +44,72 @@ class OskolKhanProtocolTest {
         assertEquals("http://example.test/", OskolKhanProtocol.normalizeBaseUrl("http://example.test"))
         assertNull(OskolKhanProtocol.normalizeBaseUrl("  "))
 
+        assertEquals("http://185.229.134.55/", OskolKhanProtocol.DEFAULT_BASE_URL)
+        assertEquals("instantgame.ir", OskolKhanProtocol.hostHeaderFor("http://185.229.134.55/"))
+        assertNull(OskolKhanProtocol.hostHeaderFor("http://instantgame.ir/"))
+
+        // The native proxy strips /Ca8d5; the direct upstream path has no prefix.
         assertEquals(
-            "http://instantgame.ir/Ca8d5/init/PreLoad",
-            OskolKhanProtocol.apiUrl("http://instantgame.ir/", "/Ca8d5/init/PreLoad"),
+            "http://185.229.134.55/init/PreLoad",
+            OskolKhanProtocol.apiUrl("http://185.229.134.55/", "/init/PreLoad"),
         )
         assertEquals(
-            "http://instantgame.ir/Ca8d5/UserStuff/GetFilesV2/42",
-            OskolKhanProtocol.apiUrl("http://instantgame.ir", "/Ca8d5/UserStuff/GetFilesV2/42"),
+            "http://instantgame.ir/UserStuff/GetFilesV2/42",
+            OskolKhanProtocol.apiUrl("http://instantgame.ir", "UserStuff/GetFilesV2/42"),
         )
     }
 
     @Test
     fun buildsVerifiedImageAndMediaUrls() {
-        val base = "http://instantgame.ir/"
+        val base = "http://185.229.134.55/"
         assertEquals(
-            "http://instantgame.ir/Ca8dA/images300/abc.jpg",
+            "http://185.229.134.55/images300/abc.jpg",
             OskolKhanProtocol.posterUrl(base, "abc"),
         )
         assertEquals(
-            "http://instantgame.ir/Ca8dA/images1500/abc_bg.jpg",
+            "http://185.229.134.55/images1500/abc_bg.jpg",
             OskolKhanProtocol.backdropUrl(base, "abc"),
+        )
+        assertEquals(
+            "http://185.229.134.55/images300/titles/J/JOa6z0.jpg",
+            OskolKhanProtocol.posterUrl(base, "/titles/J/JOa6z0"),
+        )
+        assertEquals(
+            "http://185.229.134.55/images1500/titles/J/JOa6z0_bg.jpg",
+            OskolKhanProtocol.backdropUrl(base, "/titles/J/JOa6z0"),
         )
         assertNull(OskolKhanProtocol.posterUrl(base, ""))
         assertEquals(
-            "http://instantgame.ir/media/file.mp4",
+            "http://185.229.134.55/media/file.mp4",
             OskolKhanProtocol.mediaUrl(base, "/media/file.mp4"),
         )
+        assertTrue(OskolKhanProtocol.isExternalHttpUrl("https://www.youtube.com/watch?v=x"))
+        assertFalse(OskolKhanProtocol.isExternalHttpUrl("media/file.mp4"))
+    }
+
+    @Test
+    fun decodesPackedRepeatedIntsFromLiveServer() {
+        val title = concat(
+            intField(1, 5),
+            stringField(2, "عنوان"),
+            bytesField(6, byteArrayOf(1, 2, 3)),
+            bytesField(7, byteArrayOf(4)),
+        )
+        val decodedTitle = OkTitle.decode(title)
+        assertEquals(listOf(1, 2, 3), decodedTitle.genres)
+        assertEquals(listOf(4), decodedTitle.countries)
+
+        val detail = concat(
+            intField(1, 19),
+            bytesField(2, byteArrayOf(1, 2)),
+            bytesField(3, byteArrayOf(3, 4, 5)),
+            intField(5, 88),
+        )
+        val decodedDetail = OkDetail.decode(detail)
+        assertEquals(listOf(19), decodedDetail.countries)
+        assertEquals(listOf(1, 2), decodedDetail.languages)
+        assertEquals(listOf(3, 4, 5), decodedDetail.genres)
+        assertEquals(88, decodedDetail.runtime)
     }
 
     @Test

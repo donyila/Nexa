@@ -68,7 +68,9 @@ class OskolKhanRepository(
         homeCache[key]?.let { return@withContext it }
         val home = client.home(page)
         val rows = home.sections.mapNotNull { section ->
-            val items = section.items.map { it.toMediaItem(baseUrl()) }
+            val items = section.items
+                .filter { it.id > 0L && it.displayName.isNotBlank() }
+                .map { it.toMediaItem(baseUrl()) }
             if (items.isEmpty()) null else ContentRow(
                 id = "ok-section-${section.id}",
                 title = section.title.ifBlank { "تازه‌ها" },
@@ -209,6 +211,8 @@ class OskolKhanRepository(
         val allFiles = files?.allFiles.orEmpty()
         val mediaType = if (ok.isSeries) MediaType.SERIES else MediaType.MOVIE
         val (seasons, movieStreams) = buildPlayback(base, id, mediaType, allFiles)
+        val trailer = detail?.trailer?.takeIf { OskolKhanProtocol.isExternalHttpUrl(it) }
+            ?: allFiles.firstOrNull { OskolKhanProtocol.isExternalHttpUrl(it.urn) }?.urn
         val cast = detail?.people.orEmpty().map { person ->
             CastMember(
                 id = person.id.toString(),
@@ -237,10 +241,10 @@ class OskolKhanRepository(
             artworkUrl = OskolKhanProtocol.backdropUrl(base, ok.img),
             delfanPosterUrl = OskolKhanProtocol.posterUrl(base, ok.img),
             delfanArtworkUrl = OskolKhanProtocol.backdropUrl(base, ok.img),
-            trailerUrl = detail?.trailer?.takeIf { it.startsWith("http") },
+            trailerUrl = trailer,
             isSample = false,
             detailLoaded = true,
-            statePlay = allFiles.any { it.urn.isNotBlank() },
+            statePlay = allFiles.any { it.urn.isNotBlank() && !OskolKhanProtocol.isExternalHttpUrl(it.urn) },
             stateDownload = files?.downloadable == true,
             availability = if (ok.isDub) com.delfan.tv.domain.model.MediaAvailability.DUBBED else com.delfan.tv.domain.model.MediaAvailability.NONE,
         )
@@ -252,20 +256,23 @@ class OskolKhanRepository(
         type: MediaType,
         files: List<OkFile>,
     ): Pair<List<Season>, List<StreamOption>> {
-        if (files.isEmpty()) return emptyList<Season>() to emptyList()
+        // External URLs (YouTube trailers/featurettes) are not playable media
+        // streams. The live API returns only this trailers group outside Iran.
+        val streamFiles = files.filter { it.urn.isNotBlank() && !OskolKhanProtocol.isExternalHttpUrl(it.urn) }
+        if (streamFiles.isEmpty()) return emptyList<Season>() to emptyList()
         fun option(f: OkFile) = StreamOption(
             id = f.id.toString(),
             name = f.label,
-            url = if (f.urn.isNotBlank()) OskolKhanProtocol.mediaUrl(base, f.urn) else "",
+            url = OskolKhanProtocol.mediaUrl(base, f.urn),
             subtitleUrl = null,
             videoSize = if (f.size > 0) "${f.size / 1024} MB" else null,
-            playAllowed = f.urn.isNotBlank(),
+            playAllowed = true,
             downloadAllowed = f.downloadable,
         )
-        if (type == MediaType.MOVIE && files.none { it.season.isNotBlank() || it.episode.isNotBlank() }) {
-            return emptyList<Season>() to files.map { option(it) }
+        if (type == MediaType.MOVIE && streamFiles.none { it.season.isNotBlank() || it.episode.isNotBlank() }) {
+            return emptyList<Season>() to streamFiles.map { option(it) }
         }
-        val grouped = files.groupBy { it.season.trim().toIntOrNull() ?: 1 }
+        val grouped = streamFiles.groupBy { it.season.trim().toIntOrNull() ?: 1 }
         val seasons = grouped.toSortedMap().map { (seasonNumber, list) ->
             val sorted = list.sortedBy { it.episode.trim().toIntOrNull() ?: Int.MAX_VALUE }
             val episodes = sorted.mapIndexed { index, f ->

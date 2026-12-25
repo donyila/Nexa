@@ -148,12 +148,12 @@ class OskolKhanRepositoryMockTest {
         assertEquals(MediaType.SERIES, item.type)
         assertEquals("English سریال تست", item.englishTitle)
         assertNotNull(item.posterUrl)
-        assertTrue(item.posterUrl!!.endsWith("/Ca8dA/images300/titles/42.jpg"))
-        assertTrue(item.artworkUrl!!.endsWith("/Ca8dA/images1500/titles/42_bg.jpg"))
+        assertTrue(item.posterUrl!!.endsWith("/images300/titles/42.jpg"))
+        assertTrue(item.artworkUrl!!.endsWith("/images1500/titles/42_bg.jpg"))
 
         val request = server.takeRequest()
         assertEquals("GET", request.method)
-        assertEquals("/Ca8d5/data/home/1", request.path)
+        assertEquals("/data/home/1", request.path)
     }
 
     @Test
@@ -166,7 +166,7 @@ class OskolKhanRepositoryMockTest {
         assertEquals("فیلم جستجو", result.items.single().title)
         val request = server.takeRequest()
         assertEquals("POST", request.method)
-        assertEquals("/Ca8d5/operator/Search", request.path)
+        assertEquals("/operator/Search", request.path)
         val body = request.body.readUtf8()
         assertTrue(body.contains("Phrase=%D9%81%DB%8C%D9%84%D9%85"))
         assertTrue(body.contains("_plh=834729"))
@@ -201,6 +201,84 @@ class OskolKhanRepositoryMockTest {
         assertTrue((source as com.delfan.tv.domain.repository.StreamSource.Remote).url.endsWith("/media/e2.mp4"))
     }
 
+    private fun trailerFilesProto(): ByteArray {
+        val trailer = concat(
+            intField(1, 900),
+            stringField(2, "https://www.youtube.com/watch?v=x"),
+            stringField(11, "تیزر رسمی"),
+            stringField(13, "رسمی"),
+        )
+        val group = concat(
+            fieldBytes(3, trailer),
+            intField(4, 22),
+        )
+        return concat(fieldBytes(1, group), boolField(2, true), boolField(4, true))
+    }
+
+    @Test
+    fun homeSkipsTheNoticeSectionWithNoRealTitle() {
+        val noticeBody = stringField(3, "کاربر") + stringField(3, "گرامی")
+        val notice = concat(
+            stringField(2, "--"),
+            intField(3, 99),
+            fieldBytes(6, noticeBody),
+        )
+        val title = titleProto(42, "فیلم واقعی")
+        val section = concat(
+            intField(1, 101),
+            stringField(2, "ژانر اکشن"),
+            intField(3, 1),
+            fieldBytes(6, title),
+        )
+        enqueueProto(concat(fieldBytes(1, notice), fieldBytes(1, section)))
+
+        val home = kotlinx.coroutines.runBlocking { repository.home() }
+
+        assertEquals(1, home.rows.size)
+        assertEquals("42", home.rows.single().items.single().id)
+    }
+
+    @Test
+    fun trailerOnlyFilesAreNotExposedAsPlayableStreams() {
+        store.save(StoredSession(userName = "u", token = "carry", serverUserId = "1"))
+        enqueueProto(titleProto(5, "فیلم"))
+        enqueueProto(intField(5, 90))
+        enqueueProto(trailerFilesProto())
+        enqueueProto(ByteArray(0))
+
+        val item = kotlinx.coroutines.runBlocking { repository.item("5") }
+        assertNotNull(item)
+        assertTrue(item!!.streams.isEmpty())
+        assertEquals("https://www.youtube.com/watch?v=x", item.trailerUrl)
+
+        enqueueProto(trailerFilesProto())
+        val result = kotlinx.coroutines.runBlocking { OskolKhanStreamResolver(client).resolve("5", null) }
+        assertTrue(result.isFailure)
+    }
+
+    @Test
+    fun guestAuthUsesOfficialGstEndpoint() {
+        val auth = OskolKhanAuthRepository(client, store, settings)
+        val oAuth = concat(
+            boolField(1, true),
+            intField(4, 1),
+            stringField(6, "guest-carry"),
+            stringField(7, "FREE"),
+            stringField(8, "USER"),
+        )
+        enqueueProto(oAuth)
+
+        val result = kotlinx.coroutines.runBlocking { auth.guestLogin() }
+
+        assertTrue(result is com.delfan.tv.domain.repository.AuthResult.Success)
+        assertTrue(auth.state.value is AuthState.Authenticated)
+        assertEquals("guest-carry", store.load()?.token)
+        val request = server.takeRequest()
+        assertEquals("POST", request.method)
+        assertEquals("/init/GSTAuth", request.path)
+        assertEquals("_plh=834729", request.body.readUtf8())
+    }
+
     @Test
     fun loginUsesVerifiedEauthEndpointAndPersistsIsolatedSession() {
         settings.setInsecureLoginAllowed(true)
@@ -229,7 +307,7 @@ class OskolKhanRepositoryMockTest {
 
         val request = server.takeRequest()
         assertEquals("POST", request.method)
-        assertEquals("/Ca8d5/init/eauth", request.path)
+        assertEquals("/init/eauth", request.path)
         val body = request.body.readUtf8()
         assertTrue(body.contains("UserName=ali"))
         assertTrue(body.contains("Password=secret"))
