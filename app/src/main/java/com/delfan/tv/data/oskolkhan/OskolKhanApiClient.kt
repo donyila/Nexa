@@ -157,6 +157,15 @@ class OskolKhanApiClient(
         }
     }
 
+    /**
+     * Fetches the server route table (`interfacess`) for the given
+     * `<MMddHH>X` seed. The table lists endpoint IPs, hosts and SPKI pins used
+     * by the pinned media transport. No account data is attached.
+     */
+    suspend fun peak(seed: String): ByteArray = withContext(Dispatchers.IO) {
+        parseOrThrow(request(OskolKhanProtocol.PATH_PEAK + seed, null))
+    }
+
     private fun networkException(e: IOException): OskolKhanApiException.Network = when (e) {
         is UnknownHostException -> OskolKhanApiException.Network(
             "نشانی سرور اسکول‌خان پیدا نشد. نشانی اتصال را در صفحه سرورها بررسی کنید.",

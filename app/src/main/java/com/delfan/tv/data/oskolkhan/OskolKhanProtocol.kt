@@ -35,6 +35,7 @@ object OskolKhanProtocol {
     const val PROXY_API_PREFIX = "/Ca8d5"
     const val PATH_TEST_HI = "/test/hi"
     const val PATH_PRELOAD = "/init/PreLoad"
+    const val PATH_PEAK = "/init/Peak/"
     const val PATH_TAUTH = "/init/tauth"
     const val PATH_EAUTH = "/init/eauth"
     const val PATH_GAUTH = "/init/gauth"
@@ -106,13 +107,55 @@ object OskolKhanProtocol {
     }
 
     /**
-     * Direct media path helper. The reference app builds signed issued-host URLs
-     * through the native proxy for playback; direct base + urn is kept for
-     * relative stream URNs reported by the API.
+     * Direct media path helper. Media urns must be routed through the server
+     * route table and pinned TLS; this helper only builds a server-relative URL
+     * for non-playback callers.
      */
     fun mediaUrl(baseUrl: String, urn: String): String {
         val base = normalizeBaseUrl(baseUrl) ?: DEFAULT_BASE_URL
         val clean = urn.trim().trimStart('/')
         return base.trimEnd('/') + "/" + clean
     }
+
+    /** Local Media3 URI scheme for OskolKhan media urns. */
+    const val PLAYBACK_SCHEME = "oskolkhan"
+
+    /**
+     * Wraps a verified media urn in a local-only URI for the Media3 data source.
+     * No token, signature or server URL is added; the urn is the server value.
+     */
+    fun playbackUri(urn: String): String {
+        val clean = urn.trim().trimStart('/')
+        val fileName = clean.substringBefore('?').substringAfterLast('/').ifBlank { "media" }
+        return "$PLAYBACK_SCHEME://media/" + android.net.Uri.encode(fileName) +
+            "?urn=" + android.net.Uri.encode(clean)
+    }
+
+    fun isPlaybackUri(url: String?): Boolean =
+        url?.startsWith("$PLAYBACK_SCHEME://") == true
+
+    fun urnFromPlaybackUri(uri: android.net.Uri): String? =
+        uri.getQueryParameter("urn")?.trim()?.takeIf { it.isNotBlank() }
+
+    /** Seed required by `/init/Peak/{MMddHH}X` (local month, day, hour). */
+    fun peakSeed(nowMs: Long): String {
+        val format = java.text.SimpleDateFormat("MMddHH", java.util.Locale.US)
+        return format.format(java.util.Date(nowMs)) + "X"
+    }
+
+    /**
+     * Expands the server-provided PreLoad.WebUserAgent template. Only the two
+     * placeholders used by the reference app are replaced.
+     */
+    fun expandUserAgent(template: String): String {
+        if (template.isBlank()) return ""
+        val osVersion = android.os.Build.VERSION.RELEASE ?: ""
+        val deviceName = android.os.Build.MODEL ?: ""
+        return template.replace("$osVersion", osVersion).replace("$deviceName", deviceName)
+    }
+
+    /** Mobile UA fallback when PreLoad is not available. */
+    fun fallbackUserAgent(): String =
+        "Mozilla/5.0 (Linux; Android ${android.os.Build.VERSION.RELEASE ?: ""}; ${android.os.Build.MODEL ?: ""}) " +
+            "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.6478.122 Mobile Safari/537.36"
 }

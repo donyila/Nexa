@@ -7,9 +7,10 @@ import com.delfan.tv.domain.repository.StreamSource
  * Resolves media through the verified OskolKhan files endpoint:
  * GET /UserStuff/GetFilesV2/{id} returns protobuf FileV2 entries.
  *
- * Live testing from outside Iran returns only social trailer entries (FileV2
- * tag 14 set, YouTube URLs). Those entries are trailers, not playable media
- * streams, so they are rejected here instead of being passed to Media3.
+ * Real media entries have a route-selector urn. They are returned as a local
+ * `oskolkhan://` Media3 URI; the OskolKhan data source then resolves the urn's
+ * route groups against `/init/Peak` and streams over pinned TLS. Social entries
+ * and external YouTube URLs are trailers, not media streams, and are rejected.
  */
 class OskolKhanStreamResolver(private val client: OskolKhanApiClient) : StreamResolver {
 
@@ -19,7 +20,9 @@ class OskolKhanStreamResolver(private val client: OskolKhanApiClient) : StreamRe
         preferredStreamId: String?,
     ): Result<StreamSource?> = try {
         val files = client.filesV2(mediaId).allFiles
-        val playable = files.filter { it.urn.isNotBlank() && !it.isTrailer }
+        val playable = files.filter {
+            it.urn.isNotBlank() && !it.isTrailer && OskolKhanSpike.urnRoute(it.urn) != null
+        }
         if (playable.isEmpty()) {
             val hasTrailer = files.any { it.isTrailer }
             val message = if (hasTrailer) {
@@ -40,7 +43,7 @@ class OskolKhanStreamResolver(private val client: OskolKhanApiClient) : StreamRe
             } else {
                 Result.success(
                     StreamSource.Remote(
-                        url = OskolKhanProtocol.mediaUrl(client.baseUrl(), file.urn),
+                        url = OskolKhanProtocol.playbackUri(file.urn),
                         label = file.label,
                     )
                 )

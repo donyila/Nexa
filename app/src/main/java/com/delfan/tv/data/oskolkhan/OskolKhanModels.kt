@@ -328,11 +328,16 @@ data class OkFile(
     val season: String = "",
     val episode: String = "",
     val size: Int = 0,
+    /** FileV2 tag 16 (verified in the reference APK model). */
     val isDub: Boolean = false,
     val downloadable: Boolean = false,
     val adaptive: Boolean = false,
     val softSub: Boolean = false,
     val extraInfo: List<String> = emptyList(),
+    /** FileV2 tag 10: color/type indicator. Trailer groups use non-media colors. */
+    val color: Int = 0,
+    /** FileV2 tag 15: thumbnail sprite urn. */
+    val vurn: String = "",
     /** FileV2 tag 14. Live trailers have this flag set. */
     val social: Boolean = false,
 ) {
@@ -366,11 +371,13 @@ data class OkFile(
                     7 -> out = out.copy(downloadable = r.readBool())
                     8 -> out = out.copy(season = r.readString())
                     9 -> out = out.copy(episode = r.readString())
+                    10 -> out = out.copy(color = r.readInt())
                     11 -> title.add(r.readString())
                     12 -> out = out.copy(size = r.readInt())
                     13 -> extra.add(r.readString())
                     14 -> out = out.copy(social = r.readBool())
-                    17 -> out = out.copy(isDub = r.readBool())
+                    15 -> out = out.copy(vurn = r.readString())
+                    16 -> out = out.copy(isDub = r.readBool())
                     else -> return@protoFields false
                 }
                 true
@@ -385,6 +392,8 @@ data class OkGroup(
     val title: List<String> = emptyList(),
     val description: String = "",
     val season: String = "",
+    val color: Int = 0,
+    val downloadable: Boolean = false,
     val files: List<OkFile> = emptyList(),
     val children: List<OkGroup> = emptyList(),
 ) {
@@ -399,11 +408,19 @@ data class OkGroup(
             val children = mutableListOf<OkGroup>()
             protoFields(bytes) { tag, r ->
                 when (tag) {
-                    1 -> title.add(r.readString())
+                    // Live GetFilesV2 responses use tag 1 as the numeric group
+                    // id. Older fixtures used it as a title string. Accept both
+                    // by wire type so real responses never fail to parse.
+                    1 -> when (r.lastWireType) {
+                        0 -> out = out.copy(id = r.readVarint())
+                        2 -> title.add(r.readString())
+                        else -> return@protoFields false
+                    }
                     2 -> children.add(decode(r.readBytes()))
                     3 -> files.add(OkFile.decode(r.readBytes()))
                     7 -> out = out.copy(description = r.readString())
-                    10 -> out = out.copy(id = r.readVarint())
+                    10 -> out = out.copy(color = r.readInt())
+                    14 -> out = out.copy(downloadable = r.readBool())
                     20 -> out = out.copy(season = r.readString())
                     else -> return@protoFields false
                 }
@@ -504,6 +521,8 @@ data class OkPreload(
     val botUrl: String = "",
     val ns: String = "",
     val enableGuestLogin: Boolean = false,
+    /** PreLoad tag 17 (Salt bytes XOR 0x45): suffix of local proxy link hosts. */
+    val saltDomain: String = "",
 ) {
     companion object {
         fun decode(bytes: ByteArray): OkPreload {
@@ -525,6 +544,14 @@ data class OkPreload(
                     7 -> languages.add(r.readString())
                     14 -> out = out.copy(envs = r.readString())
                     15 -> out = out.copy(botUrl = r.readString())
+                    17 -> if (r.lastWireType == 2) {
+                        val salt = r.readBytes()
+                        val domain = String(
+                            ByteArray(salt.size) { index -> (salt[index].toInt() xor 0x45).toByte() },
+                            Charsets.UTF_8,
+                        )
+                        out = out.copy(saltDomain = domain)
+                    }
                     27 -> out = out.copy(ns = r.readString())
                     31 -> out = out.copy(enableGuestLogin = r.readBool())
                     else -> return@protoFields false

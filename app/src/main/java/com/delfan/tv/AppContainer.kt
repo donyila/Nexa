@@ -2,7 +2,13 @@ package com.delfan.tv
 
 import android.app.Application
 import android.content.Context
+import androidx.annotation.OptIn
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DefaultHttpDataSource
 import com.delfan.tv.common.ImageNetworking
+import com.delfan.tv.data.oskolkhan.OskolKhanAwareDataSourceFactory
 import com.delfan.tv.data.remote.BootstrapConfigProvider
 import com.delfan.tv.data.tvdb.TvdbRepository
 import com.delfan.tv.domain.repository.AuthRepository
@@ -45,6 +51,21 @@ class AppContainer(context: Context) {
 
     fun streamsFor(mode: DataMode): StreamResolver =
         serverManager.active().streamsFor(mode)
+
+    /**
+     * Playback data source for every server. OskolKhan urns use the route-table
+     * pinned TLS data source; Delfan and trailer URLs keep the default HTTP
+     * data source with the same timeouts as before.
+     */
+    @OptIn(UnstableApi::class)
+    fun playbackDataSourceFactory(): DataSource.Factory {
+        val httpFactory = DefaultHttpDataSource.Factory()
+            .setConnectTimeoutMs(15_000)
+            .setReadTimeoutMs(30_000)
+            .setAllowCrossProtocolRedirects(true)
+        val defaultFactory = DefaultDataSource.Factory(appContext, httpFactory)
+        return OskolKhanAwareDataSourceFactory(defaultFactory, serverManager.oskolkhanDataSourceFactory())
+    }
 
     fun isTvdbEnabled(): Boolean = tvdb.enabled
 

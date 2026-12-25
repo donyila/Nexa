@@ -5,8 +5,12 @@ import android.content.SharedPreferences
 import com.delfan.tv.BuildConfig
 import com.delfan.tv.data.LocalSettingsRepository
 import com.delfan.tv.data.SampleDelfanRepository
+import androidx.annotation.OptIn
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSource
 import com.delfan.tv.data.oskolkhan.OskolKhanApiClient
 import com.delfan.tv.data.oskolkhan.OskolKhanAuthRepository
+import com.delfan.tv.data.oskolkhan.OskolKhanMediaRouteStore
 import com.delfan.tv.data.oskolkhan.OskolKhanProtocol
 import com.delfan.tv.data.oskolkhan.OskolKhanRepository
 import com.delfan.tv.data.oskolkhan.OskolKhanStreamResolver
@@ -88,6 +92,7 @@ class ServerManager(
     private val delfanProvider: BootstrapConfigProvider
     private val delfanRepository: DelfanRemoteRepository
     private val oskolKhanClient: OskolKhanApiClient
+    private val oskolKhanRouteStore: OskolKhanMediaRouteStore
     private val oskolKhanRepository: OskolKhanRepository
 
     val delfan: MediaServerAdapter
@@ -148,6 +153,7 @@ class ServerManager(
             baseUrlProvider = { oskolKhanBaseUrl },
             sessionStore = okSessions,
         )
+        oskolKhanRouteStore = OskolKhanMediaRouteStore(oskolKhanClient)
         val okAuth = OskolKhanAuthRepository(oskolKhanClient, okSessions, okSettings)
         oskolKhanRepository = OskolKhanRepository(appContext, oskolKhanClient, okSessions, okSettings) {
             okAuth.state.value
@@ -176,6 +182,7 @@ class ServerManager(
                     }
                 }
                 oskolKhanClient.clearCaches()
+                oskolKhanRouteStore.invalidate()
                 oskolKhanRepository.clearCaches()
             },
         )
@@ -203,6 +210,10 @@ class ServerManager(
     fun updateConfig(type: ServerType, url: String?) {
         adapterFor(type).configure(url)
     }
+
+    /** Media3 data source factory for OskolKhan urn playback (pinned route TLS). */
+    @OptIn(UnstableApi::class)
+    fun oskolkhanDataSourceFactory(): DataSource.Factory = oskolKhanRouteStore.dataSourceFactory()
 
     fun restoreSessions() {
         val okAuth = oskolKhan.auth as? OskolKhanAuthRepository

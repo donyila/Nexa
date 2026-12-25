@@ -104,7 +104,7 @@ class OskolKhanRepositoryMockTest {
     private fun filesProto(): ByteArray {
         val file = concat(
             intField(1, 101),
-            stringField(2, "media/e1.mp4"),
+            stringField(2, "WNJh.WNJV/media/e1.mp4"),
             stringField(8, "1"),
             stringField(9, "1"),
             stringField(11, "قسمت اول"),
@@ -112,7 +112,7 @@ class OskolKhanRepositoryMockTest {
         )
         val file2 = concat(
             intField(1, 102),
-            stringField(2, "media/e2.mp4"),
+            stringField(2, "WNJh.WNJV/media/e2.mp4"),
             stringField(8, "1"),
             stringField(9, "2"),
             stringField(11, "قسمت دوم"),
@@ -191,14 +191,20 @@ class OskolKhanRepositoryMockTest {
         assertEquals(1, first.number)
         assertEquals("قسمت اول", first.title)
         assertTrue(first.streams.single().playAllowed)
-        assertTrue(first.streams.single().url.endsWith("/media/e1.mp4"))
+        assertTrue(first.streams.single().url.startsWith("oskolkhan://"))
+        assertEquals(
+            "WNJh.WNJV/media/e1.mp4",
+            OskolKhanProtocol.urnFromPlaybackUri(android.net.Uri.parse(first.streams.single().url)),
+        )
 
         val resolver = OskolKhanStreamResolver(client)
         enqueueProto(filesProto())
         val resolved = kotlinx.coroutines.runBlocking { resolver.resolve("5", "102") }
         val source = resolved.getOrNull()
         assertNotNull(source)
-        assertTrue((source as com.delfan.tv.domain.repository.StreamSource.Remote).url.endsWith("/media/e2.mp4"))
+        val url = (source as com.delfan.tv.domain.repository.StreamSource.Remote).url
+        assertTrue(url.startsWith("oskolkhan://"))
+        assertEquals("WNJh.WNJV/media/e2.mp4", OskolKhanProtocol.urnFromPlaybackUri(android.net.Uri.parse(url)))
     }
 
     private fun trailerFilesProto(): ByteArray {

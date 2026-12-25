@@ -51,8 +51,8 @@ android {
         applicationId = "com.nexa.tv"
         minSdk = 23
         targetSdk = 34
-        versionCode = 23
-        versionName = "1.4.1"
+        versionCode = 24
+        versionName = "1.4.2"
         vectorDrawables { useSupportLibrary = true }
         buildConfigField("String", "DELFAN_BOOTSTRAP_URL", "\"$delfanBootstrapUrl\"")
         buildConfigField("String", "TVDB_API_KEY", quotedBuildValue(tvdbApiKey))

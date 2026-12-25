@@ -5,14 +5,25 @@
 - **Delfan** — the existing Delfan API integration, preserved with the original SharedPreferences and encrypted session files so existing installs keep their settings and account.
 - **OskolKhan** — an adapter built from the verified endpoints, protobuf models and URL conventions of `original-apk/OskolKhan.apk`.
 
-App display name: **Nexa** (applicationId is now `com.nexa.tv`, version 1.4.1 / versionCode 23). The Kotlin source namespace remains `com.delfan.tv` to avoid a risky source migration. Nexa installs as a separate Android app and does not update or replace a Delfan install; the original Delfan app `com.delfan.madp` remains separately identifiable.
+App display name: **Nexa** (applicationId is now `com.nexa.tv`, version 1.4.2 / versionCode 24). The Kotlin source namespace remains `com.delfan.tv` to avoid a risky source migration. Nexa installs as a separate Android app and does not update or replace a Delfan install; the original Delfan app `com.delfan.madp` remains separately identifiable.
 
 - Multi-server architecture and UI: `Servers` rail item (سرورها) and Settings → سرور فعال → مدیریت سرورها. Each server has its own settings, encrypted session, catalogue, stream resolver and URL configuration; logging out of one does not affect the other.
 - OskolKhan analysis and verified API surface: [`analysis/OSKOLKHAN_INTEGRATION.md`](analysis/OSKOLKHAN_INTEGRATION.md).
 - OskolKhan live connectivity report (hosts, StarterOskol, startup sequence, test results, blockers): [`analysis/OSKOLKHAN_LIVE_CONNECTIVITY.md`](analysis/OSKOLKHAN_LIVE_CONNECTIVITY.md).
 - OskolKhan Google authentication report (observed original flow, required Google configuration, Nexa implementation, device checklist): [`analysis/OSKOLKHAN_GOOGLE_AUTH.md`](analysis/OSKOLKHAN_GOOGLE_AUTH.md).
+- OskolKhan media URL and playback pipeline report (real-link analysis, route table, urn routing, pinned TLS, verified gaps): [`analysis/OSKOLKHAN_MEDIA_PIPELINE.md`](analysis/OSKOLKHAN_MEDIA_PIPELINE.md).
 - Delfan reference APK (untouched): `original-apk/Delfan.apk`. OskolKhan reference APK (untouched): `original-apk/OskolKhan.apk`.
-- OskolKhan direct API is live-verified at `http://185.229.134.55/` with `Host: instantgame.ir` for health, PreLoad, catalog, detail, search, guest auth and images. The OskolKhan login screen includes Guest Login and Google Sign-In. Google Sign-In uses the official Credential Manager flow and exchanges the Google ID token only at `/init/GCredentialAuth`; it needs the `com.nexa.tv` package and APK signing fingerprint registered for the OAuth web client ID in the Google console (see the Google authentication report). Full media files are not returned from this environment (only social YouTube trailer entries), and playback through the native proxy is not implemented. Real-device Google login and playback are not yet verified. See the live connectivity report for details.
+- OskolKhan direct API is live-verified at `http://185.229.134.55/` with `Host: instantgame.ir` for health, PreLoad, catalog, detail, search, guest auth and images. The OskolKhan login screen includes Guest Login and Google Sign-In. Google Sign-In uses the official Credential Manager flow and exchanges the Google ID token only at `/init/GCredentialAuth`; it needs the `com.nexa.tv` package and APK signing fingerprint registered for the OAuth web client ID in the Google console (see the Google authentication report).
+- OskolKhan media playback now uses the verified route table and pinned TLS. From a real link issued by the original app, Nexa recovered the media urn, selected a media route endpoint by base-62 group id, checked the route SPKI pin, and read the MKV through a Range request. Nexa does not use `libexo.so` or a local proxy for upstream media. Guest/unauthenticated `GetFilesV2` still returns only social YouTube trailer entries in this environment; real media files need the authorized account flow. Real-device Google login and full on-device playback are not yet verified. See the media pipeline report.
+
+## v1.4.2 — OskolKhan route-table playback
+
+- New: server route table (`/init/Peak/<MMddHH>X`) decoder and in-memory cache.
+- New: media urn parsing (base-62 route group selector plus CDN path) and a Media3 data source that connects to the route IP with SNI/Host = route host, verifies the route SPKI pin, sends Range requests, fails over across mirrors, and streams bytes to ExoPlayer.
+- New: `oskolkhan://` local playback URIs for FileV2 media urns. Delfan URLs and trailers stay on the existing default HTTP data source.
+- Fixed: live `GetFilesV2` group decoding (numeric group id in tag 1), `FileV2.isDub` tag 16, added color and vurn fields.
+- Security: no trust-all TLS, no unpinned TLS endpoint, no redirects on media endpoints, no invented tokens or signatures. The supplied real link, its urn and its token are not in source, tests or the APK.
+- Tests added: `OskolKhanMediaRoutingTest` (12), `OskolKhanMediaDataSourceTest` (5), `OskolKhanLiveMediaTest` (2, env-gated). Focused suite: 70 tests, 0 failures, 2 skipped (live tests without env). Live gated run: 2 tests passed. Version 1.4.2 (24).
 
 ## v1.4.1 — OskolKhan Google Sign-In
 

@@ -259,12 +259,16 @@ class OskolKhanRepository(
         // Social entries and external URLs (YouTube trailers/featurettes) are not
         // playable media streams. The live API returns only this trailers group
         // from the current test environment.
-        val streamFiles = files.filter { it.urn.isNotBlank() && !it.isTrailer }
+        val streamFiles = files.filter {
+            it.urn.isNotBlank() && !it.isTrailer && OskolKhanSpike.urnRoute(it.urn) != null
+        }
         if (streamFiles.isEmpty()) return emptyList<Season>() to emptyList()
         fun option(f: OkFile) = StreamOption(
             id = f.id.toString(),
             name = f.label,
-            url = OskolKhanProtocol.mediaUrl(base, f.urn),
+            // Local Media3 URI. The data source resolves route groups and
+            // pinned TLS endpoints from the server route table at open time.
+            url = OskolKhanProtocol.playbackUri(f.urn),
             subtitleUrl = null,
             videoSize = if (f.size > 0) "${f.size / 1024} MB" else null,
             playAllowed = true,

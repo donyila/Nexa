@@ -225,7 +225,7 @@ class OskolKhanProtocolTest {
             stringField(9, "2"),
             stringField(11, "قسمت دوم"),
             intField(12, 2048),
-            boolField(17, true),
+            boolField(16, true),
         )
         val child = concat(
             stringField(1, "فصل ۱"),

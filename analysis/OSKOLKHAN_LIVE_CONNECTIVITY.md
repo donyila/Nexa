@@ -376,3 +376,13 @@ No real Google token was obtained. No authenticated content or playback is claim
 - Whether Google login changes `GetFilesV1`/`GetFilesV2` from trailer-only to full media entries. This must be tested on the real device.
 - How the session is attached to `GetFilesV2` (no token header exists in the APK Java layer).
 - Playback URL resolution, native `spike`/issued-host metadata and Media3 playback.
+
+## 13. Update 2026-12-25 (v1.4.2): real media URL and playback transport
+
+A real media link issued by the original app changed the playback conclusion. See `analysis/OSKOLKHAN_MEDIA_PIPELINE.md` for the full report.
+
+- The original app's "copy/open link" URL is a local-proxy link on port 1221 with a random host and `spike`-obfuscated urn path. It is not a direct CDN URL.
+- Reversing `spike` with the link host yields the media urn `<routeGroup>/<cdnPath>/<file>`. The route table (`/init/Peak/<MMddHH>X`) was fetched live and mapped that group to CDN endpoints.
+- A pinned TLS Range GET to the route IP with SNI = Host = route host returned `206`, `Content-Range`, and an MKV/EBML body (`1a 45 df a3`). One mirror returned 404; another returned 206. HEAD returned `200` with `Accept-Ranges: bytes`. No cookies, authorization header, referer or signature were used.
+- The CDN certificate is expired (Sep 2025), so CA validation fails. The original app uses pin-only TLS with the SPKI pin from the route table. Nexa uses the same pin check and does not accept unpinned TLS.
+- Nexa now resolves urns with the server route table and pinned TLS data source (v1.4.2). Guest/unauthenticated `GetFilesV2` still returns only social YouTube trailers; files for an authorized account must be tested on a real device after Google sign-in.

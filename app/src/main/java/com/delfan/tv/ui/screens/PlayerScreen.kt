@@ -71,8 +71,6 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
-import androidx.media3.datasource.DefaultDataSource
-import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.common.TrackGroup
@@ -188,11 +186,7 @@ fun PlayerScreen(
     }
 
     val dataSourceFactory = remember(context) {
-        val httpFactory = DefaultHttpDataSource.Factory()
-            .setConnectTimeoutMs(15_000)
-            .setReadTimeoutMs(30_000)
-            .setAllowCrossProtocolRedirects(true)
-        DefaultDataSource.Factory(context, httpFactory)
+        container.playbackDataSourceFactory()
     }
     val loadControl = remember {
         DefaultLoadControl.Builder()
